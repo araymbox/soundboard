@@ -1,0 +1,137 @@
+diff --git a/src/libs/fsdrv/lv_fs_fatfs.c b/src/libs/fsdrv/lv_fs_fatfs.c
+--- a/src/libs/fsdrv/lv_fs_fatfs.c
++++ b/src/libs/fsdrv/lv_fs_fatfs.c
+@@ -232,7 +232,7 @@ static lv_fs_res_t fs_tell(lv_fs_drv_t * drv, void * file_p, uint32_t * pos_p)
+ static void * fs_dir_open(lv_fs_drv_t * drv, const char * path)
+ {
+     LV_UNUSED(drv);
+-    DIR * d = lv_malloc(sizeof(DIR));
++    FF_DIR * d = (FF_DIR *)lv_malloc(sizeof(FF_DIR));
+     if(d == NULL) return NULL;
+ 
+     char buf[LV_FS_MAX_PATH_LEN];
+diff --git a/src/libs/gif/gif.c b/src/libs/gif/gif.c
+--- a/src/libs/gif/gif.c
++++ b/src/libs/gif/gif.c
+@@ -1244,7 +1244,10 @@ init_codetable:
+             GET_CODE_TURBO
+         } /* while not end of LZW code stream */
+     } // while not end of frame
+-    if (pImage->ucDrawType == GIF_DRAW_COOKED && pImage->pfnDraw && pImage->pFrameBuffer) { // convert each line through the palette
++    /* Soundboard patch: upstream only draws in COOKED mode with a frame buffer, so LVGL's RAW mode got no lines at all.
++     * RAW: hand each decoded line (palette indices) to pfnDraw, like DecodeLZW() does. */
++    int bCooked = (pImage->ucDrawType == GIF_DRAW_COOKED && pImage->pFrameBuffer);
++    if (pImage->pfnDraw && (bCooked || pImage->ucDrawType == GIF_DRAW_RAW)) { // convert each line through the palette
+         GIFDRAW gd;
+         gd.iX = pImage->iX;
+         gd.iY = pImage->iY;
+@@ -1276,8 +1279,10 @@ init_codetable:
+             gd.ucHasTransparency = pImage->ucGIFBits & 1;
+             gd.ucBackground = pImage->ucBackground;
+             gd.iCanvasWidth = pImage->iCanvasWidth;
+-            DrawCooked(pImage, &gd, &buf[pImage->iCanvasHeight * pImage->iCanvasWidth]); // dest = past end of canvas
+-            gd.pPixels = &buf[pImage->iCanvasHeight * pImage->iCanvasWidth]; // point to the line we just converted
++            if (bCooked) { /* Soundboard patch */
++                DrawCooked(pImage, &gd, &buf[pImage->iCanvasHeight * pImage->iCanvasWidth]); // dest = past end of canvas
++                gd.pPixels = &buf[pImage->iCanvasHeight * pImage->iCanvasWidth]; // point to the line we just converted
++            }
+             (*pImage->pfnDraw)(&gd); // callback to handle this line
+         }
+     }
+diff --git a/src/stdlib/clib/lv_mem_core_clib.c b/src/stdlib/clib/lv_mem_core_clib.c
+--- a/src/stdlib/clib/lv_mem_core_clib.c
++++ b/src/stdlib/clib/lv_mem_core_clib.c
+@@ -9,6 +9,9 @@
+ #if LV_USE_STDLIB_MALLOC == LV_STDLIB_CLIB
+ #include "../../stdlib/lv_mem.h"
+ #include <stdlib.h>
++#ifdef ESP_PLATFORM
++#include <esp_heap_caps.h>  /* Soundboard patch: LVGL heap in PSRAM, see lv_malloc_core() */
++#endif
+ 
+ /*********************
+  *      DEFINES
+@@ -59,14 +62,24 @@ void lv_mem_remove_pool(lv_mem_pool_t pool)
+     return;
+ }
+ 
++/* Soundboard patch: plain malloc() puts every block < 4 KB (all widgets, styles, glyphs) into the small
++ * internal RAM, which then runs out (fopen() aborted when creating its lock). Prefer PSRAM, fall back to internal. */
+ void * lv_malloc_core(size_t size)
+ {
++#ifdef ESP_PLATFORM
++    return heap_caps_malloc_prefer(size, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, MALLOC_CAP_DEFAULT);
++#else
+     return malloc(size);
++#endif
+ }
+ 
+ void * lv_realloc_core(void * p, size_t new_size)
+ {
++#ifdef ESP_PLATFORM
++    return heap_caps_realloc_prefer(p, new_size, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, MALLOC_CAP_DEFAULT);
++#else
+     return realloc(p, new_size);
++#endif
+ }
+ 
+ void lv_free_core(void * p)
+diff --git a/src/widgets/gif/lv_gif.c b/src/widgets/gif/lv_gif.c
+--- a/src/widgets/gif/lv_gif.c
++++ b/src/widgets/gif/lv_gif.c
+@@ -289,6 +289,8 @@ static void lv_gif_destructor(const lv_obj_class_t * class_p, lv_obj_t * obj)
+ 
+     if(gifobj->is_open) {
+         GIF_close(&gifobj->gif);
++        lv_free(gifobj->gif.pTurboBuffer); /* Soundboard patch */
++        gifobj->gif.pTurboBuffer = NULL;
+         lv_draw_buf_destroy(gifobj->draw_buf);
+         gifobj->draw_buf = NULL;
+         gifobj->is_open = 0;
+@@ -499,6 +501,8 @@ static void gif_previous_close(lv_gif_t * gifobj)
+     lv_timer_reset(gifobj->timer);
+ 
+     GIF_close(&gifobj->gif);
++    lv_free(gifobj->gif.pTurboBuffer); /* Soundboard patch */
++    gifobj->gif.pTurboBuffer = NULL;
+     lv_draw_buf_destroy(gifobj->draw_buf);
+     gifobj->draw_buf = NULL;
+     gifobj->is_open = 0;
+@@ -563,6 +567,10 @@ static void gif_initialize(lv_gif_t * gifobj)
+         return;
+     }
+ 
++    /* Soundboard patch: enable AnimatedGIF Turbo mode (LVGL 9.5 never sets pTurboBuffer).
++     * Needs TURBO_BUFFER_SIZE + one byte per canvas pixel (+ one line); falls back to normal mode on NULL. */
++    gif->pTurboBuffer = lv_malloc(TURBO_BUFFER_SIZE + width * height + width);
++
+     lv_image_set_src((lv_obj_t *) gifobj, gifobj->draw_buf);
+ 
+     gifobj->loop_count = GIF_getLoopCount(&gifobj->gif);
+@@ -661,6 +669,10 @@ static void gif_disposal_last_frame(GIFIMAGE * gif, lv_draw_buf_t * drawbuf)
+     LV_PROFILER_DECODER_END;
+ }
+ 
++/* Soundboard hwtest instrumentation: time spent in GIF_playFrame / disposal (us) */
++uint32_t lv_gif_dbg_play_us = 0, lv_gif_dbg_disp_us = 0;
++extern int64_t esp_timer_get_time(void);
++
+ static void gif_next_frame_task_cb(lv_timer_t * t)
+ {
+     lv_obj_t * obj = t->user_data;
+@@ -682,11 +694,15 @@ static void gif_next_frame_task_cb(lv_timer_t * t)
+     GIFIMAGE * gif = &gifobj->gif;
+     int ms_delay_next;
+ 
++    int64_t t0 = esp_timer_get_time();
+     gif_disposal_last_frame(gif, gifobj->draw_buf);
++    int64_t t1 = esp_timer_get_time();
++    lv_gif_dbg_disp_us += (uint32_t)(t1 - t0);
+ 
+     LV_PROFILER_DECODER_BEGIN_TAG("GIF_playFrame");
+     int has_next = GIF_playFrame(gif, &ms_delay_next, gifobj);
+     LV_PROFILER_DECODER_END_TAG("GIF_playFrame");
++    lv_gif_dbg_play_us += (uint32_t)(esp_timer_get_time() - t1);
+ 
+     if(has_next <= 0) {
+         gifobj->cur_frame_index = 0;

@@ -1,0 +1,403 @@
+diff --git a/src/Audio.h b/src/Audio.h
+--- a/src/Audio.h
++++ b/src/Audio.h
+@@ -4,8 +4,8 @@
+  *
+  *  Created on: Oct 28,2018
+  *
+- *  Version 3.1.0
+- *  Updated on: Jan 07.2025
++ *  Version 3.1.0d
++ *  Updated on: Feb 01.2025
+  *      Author: Wolle (schreibfaul1)
+  */
+ 
+@@ -96,7 +96,6 @@ public:
+     ~AudioBuffer();                             // frees the buffer
+     size_t   init();                            // set default values
+     bool     isInitialized() { return m_f_init; };
+-    void     setBufsize(int ram, int psram);
+     int32_t  getBufsize();
+     void     changeMaxBlockSize(uint16_t mbs);  // is default 1600 for mp3 and aac, set 16384 for FLAC
+     uint16_t getMaxBlockSize();                 // returns maxBlockSize
+@@ -144,7 +143,6 @@ class Audio : private AudioBuffer{
+ public:
+     Audio(uint8_t i2sPort = I2S_NUM_0);
+     ~Audio();
+-    void setBufsize(int rambuf_sz, int psrambuf_sz);
+     bool openai_speech(const String& api_key, const String& model, const String& input, const String& voice, const String& response_format, const String& speed);
+     bool connecttohost(const char* host, const char* user = "", const char* pwd = "");
+     bool connecttospeech(const char* speech, const char* lang);
+@@ -157,6 +155,7 @@ public:
+     bool setPinout(uint8_t BCLK, uint8_t LRC, uint8_t DOUT, int8_t MCLK = I2S_GPIO_UNUSED);
+     bool pauseResume();
+     bool isRunning() {return m_f_running;}
++    void setRateFactor(float f) {m_rateFactor = f;}  /* Soundboard patch: varispeed (I2S clock x f), applied at the next stream start */
+     void loop();
+     uint32_t stopSong();
+     void forceMono(bool m);
+@@ -418,32 +417,6 @@ uint64_t bigEndian(uint8_t* base, uint8_t numBytes, uint8_t shiftLeft = 8) {
+         }
+         return false;
+     }
+-//——————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
+-    char* urlencode(const char* str, bool spacesOnly){
+-        // Reserve memory for the result (3x the length of the input string, worst-case)
+-        char *encoded = x_ps_malloc(strlen(str) * 3 + 1);
+-        char *p_encoded = encoded;
+-
+-        if (encoded == NULL) {
+-            return NULL;  // Memory allocation failed
+-        }
+-
+-        while (*str) {
+-            // Adopt alphanumeric characters and secure characters directly
+-            if (isalnum((unsigned char)*str)) {
+-                *p_encoded++ = *str;
+-            }
+-            else if(spacesOnly && *str != 0x20) {
+-                *p_encoded++ = *str;
+-            }
+-            else {
+-                p_encoded += sprintf(p_encoded, "%%%02X", (unsigned char)*str);
+-            }
+-            str++;
+-        }
+-        *p_encoded = '\0';  // Null-terminieren
+-        return encoded;
+-    }
+ //——————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
+     void vector_clear_and_shrink(vector<char*>&vec){
+         uint size = vec.size();
+@@ -496,12 +469,83 @@ uint64_t bigEndian(uint8_t* base, uint8_t numBytes, uint8_t shiftLeft = 8) {
+     void x_ps_free(char** b){
+         if(*b){free(*b); *b = NULL;}
+     }
++    void x_ps_free_const(const char** b) {
++        if (b && *b) {
++            free((void*)*b); // remove const
++            *b = NULL;
++        }
++    }
+     void x_ps_free(int16_t** b){
+         if(*b){free(*b); *b = NULL;}
+     }
+     void x_ps_free(uint8_t** b){
+         if(*b){free(*b); *b = NULL;}
+     }
++//——————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
++    char* urlencode(const char* str, bool spacesOnly) {
++        if (str == NULL) {
++            return NULL;  // Eingabe ist NULL
++        }
++
++        // Reserve memory for the result (3x the length of the input string, worst-case)
++        size_t inputLength = strlen(str);
++        size_t bufferSize = inputLength * 3 + 1; // Worst-case-Szenario
++        char *encoded = (char *)x_ps_malloc(bufferSize);
++        if (encoded == NULL) {
++            return NULL;  // memory allocation failed
++        }
++
++        const char *p_input = str;  // Copy of the input pointer
++        char *p_encoded = encoded;  // pointer of the output buffer
++        size_t remainingSpace = bufferSize; // remaining space in the output buffer
++
++        while (*p_input) {
++            if (isalnum((unsigned char)*p_input)) {
++                // adopt alphanumeric characters directly
++                if (remainingSpace > 1) {
++                    *p_encoded++ = *p_input;
++                    remainingSpace--;
++                } else {
++                    free(encoded);
++                    return NULL; // security check failed
++                }
++            } else if (spacesOnly && *p_input != 0x20) {
++                // Nur Leerzeichen nicht kodieren
++                if (remainingSpace > 1) {
++                    *p_encoded++ = *p_input;
++                    remainingSpace--;
++                } else {
++                    free(encoded);
++                    return NULL; // security check failed
++                }
++            } else {
++                // encode unsafe characters as '%XX'
++                if (remainingSpace > 3) {
++                    int written = snprintf(p_encoded, remainingSpace, "%%%02X", (unsigned char)*p_input);
++                    if (written < 0 || written >= (int)remainingSpace) {
++                        free(encoded);
++                        return NULL; // error writing to buffer
++                    }
++                    p_encoded += written;
++                    remainingSpace -= written;
++                } else {
++                    free(encoded);
++                    return NULL; // security check failed
++                }
++            }
++            p_input++;
++        }
++
++        // Null-terminieren
++        if (remainingSpace > 0) {
++            *p_encoded = '\0';
++        } else {
++            free(encoded);
++            return NULL; // security check failed
++        }
++
++        return encoded;
++    }
+ //——————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
+ // Function to reverse the byte order of a 32-bit value (big-endian to little-endian)
+     uint32_t bswap32(uint32_t x) {
+@@ -616,7 +660,7 @@ private:
+     int             m_controlCounter = 0;           // Status within readID3data() and readWaveHeader()
+     int8_t          m_balance = 0;                  // -16 (mute left) ... +16 (mute right)
+     uint16_t        m_vol = 21;                     // volume
+-    uint8_t         m_vol_steps = 21;               // default
++    uint16_t        m_vol_steps = 21;               // default
+     double          m_limit_left = 0;               // limiter 0 ... 1, left channel
+     double          m_limit_right = 0;              // limiter 0 ... 1, right channel
+     uint8_t         m_timeoutCounter = 0;           // timeout counter
+@@ -658,6 +702,7 @@ private:
+     uint32_t        m_bytesNotDecoded = 0;          // pictures or something else that comes with the stream
+     uint32_t        m_PlayingStartTime = 0;         // Stores the milliseconds after the start of the audio
+     int32_t         m_resumeFilePos = -1;           // the return value from stopSong(), (-1) is idle
++    float           m_rateFactor = 1.0f;            // Soundboard patch
+     int32_t         m_fileStartPos = -1;            // may be set in connecttoFS()
+     uint16_t        m_m3u8_targetDuration = 10;     //
+     uint32_t        m_stsz_numEntries = 0;          // num of entries inside stsz atom (uint32_t)
+diff --git a/src/Audio.cpp b/src/Audio.cpp
+--- a/src/Audio.cpp
++++ b/src/Audio.cpp
+@@ -3,8 +3,8 @@
+  *
+  *  Created on: Oct 28.2018
+  *
+- *  Version 3.1.0
+- *  Updated on: Jan 07.2025
++ *  Version 3.1.0d
++ *  Updated on: Feb 01.2025
+  *      Author: Wolle (schreibfaul1)
+  *
+  */
+@@ -26,12 +26,6 @@ AudioBuffer::~AudioBuffer() {
+     m_buffer = NULL;
+ }
+ 
+-void AudioBuffer::setBufsize(int ram, int psram) {
+-    if(ram > -1) // -1 == default / no change
+-        m_buffSizeRAM = ram;
+-    if(psram > -1) m_buffSizePSRAM = psram;
+-}
+-
+ int32_t AudioBuffer::getBufsize() { return m_buffSize; }
+ 
+ size_t AudioBuffer::init() {
+@@ -198,7 +192,7 @@ Audio::Audio(uint8_t i2sPort) {
+     m_i2s_std_cfg.gpio_cfg.invert_flags.ws_inv   = false;
+     m_i2s_std_cfg.clk_cfg.sample_rate_hz = 44100;
+     m_i2s_std_cfg.clk_cfg.clk_src        = I2S_CLK_SRC_DEFAULT;        // Select PLL_F160M as the default source clock
+-    m_i2s_std_cfg.clk_cfg.mclk_multiple  = I2S_MCLK_MULTIPLE_512;      // mclk = sample_rate * 256
++    m_i2s_std_cfg.clk_cfg.mclk_multiple  = I2S_MCLK_MULTIPLE_128;      // mclk = sample_rate * 256
+     i2s_channel_init_std_mode(m_i2s_tx_handle, &m_i2s_std_cfg);
+     I2Sstart(m_i2s_num);
+     m_sampleRate = 44100;
+@@ -236,14 +230,6 @@ Audio::~Audio() {
+ }
+ // clang-format on
+ //------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+-void Audio::setBufsize(int rambuf_sz, int psrambuf_sz) {
+-    if(InBuff.isInitialized()) {
+-        log_e("Audio::setBufsize must not be called after audio is initialized");
+-        return;
+-    }
+-    InBuff.setBufsize(rambuf_sz, psrambuf_sz);
+-};
+-
+ void Audio::initInBuff() {
+     if(!InBuff.isInitialized()) {
+         size_t size = InBuff.init();
+@@ -447,6 +433,7 @@ bool Audio::openai_speech(const String& api_key, const String& model, const Stri
+ bool Audio::connecttohost(const char* host, const char* user, const char* pwd) { // user and pwd for authentification only, can be empty
+ 
+     bool     res           = false; // return value
++    char*    c_host        = NULL;  // copy of host
+     uint16_t lenHost       = 0;     // length of hostname
+     uint16_t port          = 0;     // port number
+     uint16_t authLen       = 0;     // length of authorization
+@@ -483,7 +470,9 @@ bool Audio::connecttohost(const char* host, const char* user, const char* pwd) {
+     if (host == NULL)              { AUDIO_INFO("Hostaddress is empty");     stopSong(); goto exit;}
+     if (strlen(host) > 2048)       { AUDIO_INFO("Hostaddress is too long");  stopSong(); goto exit;} // max length in Chrome DevTools
+ 
+-    h_host = urlencode(host, true);
++    c_host = x_ps_strdup(host); // make a copy
++    h_host = urlencode(c_host, true);
++
+     trim(h_host);  // remove leading and trailing spaces
+     lenHost = strlen(h_host);
+ 
+@@ -494,16 +483,14 @@ bool Audio::connecttohost(const char* host, const char* user, const char* pwd) {
+ 
+     // In the URL there may be an extension, like noisefm.ru:8000/play.m3u&t=.m3u
+     pos_slash     = indexOf(h_host, "/", 10); // position of "/" in hostname
+-    pos_colon     = indexOf(h_host, ":", 10); if(isalpha(host[pos_colon + 1])) pos_colon = -1; // no portnumber follows
++    pos_colon     = indexOf(h_host, ":", 10); if(isalpha(c_host[pos_colon + 1])) pos_colon = -1; // no portnumber follows
+     pos_ampersand = indexOf(h_host, "&", 10); // position of "&" in hostname
+ 
+     if(pos_slash > 0) h_host[pos_slash] = '\0';
+-
+     if((pos_colon > 0) && ((pos_ampersand == -1) || (pos_ampersand > pos_colon))) {
+-        port = atoi(host + pos_colon + 1);   // Get portnumber as integer
++        port = atoi(c_host + pos_colon + 1);   // Get portnumber as integer
+         h_host[pos_colon] = '\0';
+     }
+-
+     setDefaults();
+     rqh = x_ps_calloc(lenHost + strlen(authorization) + 300, 1); // http request header
+     if(!rqh) {AUDIO_INFO("out of memory"); stopSong(); goto exit;}
+@@ -542,7 +529,7 @@ bool Audio::connecttohost(const char* host, const char* user, const char* pwd) {
+     if(res) {
+         uint32_t dt = millis() - timestamp;
+         x_ps_free(&m_lastHost);
+-        m_lastHost = x_ps_strdup(host);
++        m_lastHost = x_ps_strdup(c_host);
+         AUDIO_INFO("%s has been established in %lu ms, free Heap: %lu bytes", m_f_ssl ? "SSL" : "Connection", (long unsigned int)dt, (long unsigned int)ESP.getFreeHeap());
+         m_f_running = true;
+         _client->print(rqh);
+@@ -560,13 +547,13 @@ bool Audio::connecttohost(const char* host, const char* user, const char* pwd) {
+         if(endsWith(h_host, ".pls" )) m_expectedPlsFmt = FORMAT_PLS;
+         if(endsWith(h_host, ".m3u8")) {
+             m_expectedPlsFmt = FORMAT_M3U8;
+-            if(audio_lasthost) audio_lasthost(host);
++            if(audio_lasthost) audio_lasthost(m_lastHost);
+         }
+         m_dataMode = HTTP_RESPONSE_HEADER; // Handle header
+         m_streamType = ST_WEBSTREAM;
+     }
+     else {
+-        AUDIO_INFO("Request %s failed!", host);
++        AUDIO_INFO("Request %s failed!", c_host);
+         m_f_running = false;
+         if(audio_showstation) audio_showstation("");
+         if(audio_showstreamtitle) audio_showstreamtitle("");
+@@ -576,6 +563,7 @@ bool Audio::connecttohost(const char* host, const char* user, const char* pwd) {
+ 
+ exit:
+     xSemaphoreGiveRecursive(mutex_playAudioData);
++    x_ps_free(&c_host);
+     x_ps_free(&h_host);
+     x_ps_free(&rqh);
+     x_ps_free(&toEncode);
+@@ -2209,7 +2197,7 @@ uint32_t Audio::stopSong() {
+                 m_streamType = ST_NONE;
+                 pos = getFilePos() - inBufferFilled();
+             }
+-            if(_client->connected()) _client->stop();
++            // if(_client->connected()) _client->stop();
+         }
+         if(audiofile) {
+             // added this before putting 'm_f_localfile = false' in stopSong(); shoulf never occur....
+@@ -2387,7 +2375,7 @@ void Audio::loop() {
+                     m_dataMode = HTTP_RESPONSE_HEADER;
+                 }
+                 else { // host == NULL means connect to m3u8 URL
+-                    if(m_lastM3U8host) {httpPrint(m_lastM3U8host);}
++                    if(m_lastM3U8host) {connecttohost(m_lastM3U8host);}
+                     else               {httpPrint(m_lastHost);}      // if url has no first redirection
+                     m_dataMode = HTTP_RESPONSE_HEADER;               // we have a new playlist now
+                 }
+@@ -2676,7 +2664,11 @@ const char* Audio::parsePlaylist_M3U8() {
+                 ret = m3u8redirection(&codec);
+                 if(ret) {
+                     m_codec = codec; // can be AAC or MP3
+-                    return ret;
++                    x_ps_free(&m_lastM3U8host);
++                    m_lastM3U8host = strdup(ret);
++                    x_ps_free_const(&ret);
++                    vector_clear_and_shrink(m_playlistContent);
++                    return NULL;
+                 }
+             }
+             if(m_codec == CODEC_NONE) m_codec = CODEC_AAC; // if we have no redirection
+@@ -2944,12 +2936,8 @@ const char* Audio::m3u8redirection(uint8_t* codec) {
+     if(m_playlistContent[choosenLine]) {
+         x_ps_free(&m_playlistContent[choosenLine]);
+     }
+-    m_playlistContent[choosenLine] = x_ps_strdup(tmp);
+-    x_ps_free(&m_lastM3U8host); m_lastM3U8host = NULL;
+-    m_lastM3U8host = x_ps_strdup(tmp);
+-    x_ps_free(&tmp);
+-    log_d("redirect to %s", m_playlistContent[choosenLine]);
+-    return m_playlistContent[choosenLine]; // it's a redirection, a new m3u8 playlist
++
++    return tmp; // it's a redirection, a new m3u8 playlist
+ }
+ //------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ uint64_t Audio::m3u8_findMediaSeqInURL() { // We have no clue what the media sequence is
+@@ -4858,6 +4846,7 @@ void Audio::reconfigI2S(){
+ 
+     if(getBitsPerSample() == 8 && getChannels() == 2) m_i2s_std_cfg.clk_cfg.sample_rate_hz = getSampleRate() * 2;
+     else m_i2s_std_cfg.clk_cfg.sample_rate_hz = getSampleRate();
++    m_i2s_std_cfg.clk_cfg.sample_rate_hz = (uint32_t)(m_i2s_std_cfg.clk_cfg.sample_rate_hz * m_rateFactor + 0.5f);  /* Soundboard patch: varispeed */
+ 
+     if(!m_f_commFMT) m_i2s_std_cfg.slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO);
+     else             m_i2s_std_cfg.slot_cfg = I2S_STD_MSB_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO);
+diff --git a/src/aac_decoder/aac_decoder.cpp b/src/aac_decoder/aac_decoder.cpp
+--- a/src/aac_decoder/aac_decoder.cpp
++++ b/src/aac_decoder/aac_decoder.cpp
+@@ -2,7 +2,7 @@
+  *  aac_decoder.cpp
+  *  faad2 - ESP32 adaptation
+  *  Created on: 12.09.2023
+- *  Updated on: 04.10.2024
++ *  Updated on: 14.01.2025
+ */
+ 
+ #include "Arduino.h"
+@@ -78,12 +78,39 @@ uint8_t AACGetParametricStereo(){  // not used (0) or used (1)
+ }
+ //----------------------------------------------------------------------------------------------------------------------
+ int AACFindSyncWord(uint8_t *buf, int nBytes){
+-    int i;
++    const int MIN_ADTS_HEADER_SIZE = 7;
++    auto validate = [](const uint8_t *buf) -> bool { // check the ADTS header for validity
++        // Layer (bits 14-15) must be 00
++        if ((buf[1] & 0x06) != 0x00) {
++            return false;
++        }
++
++        // Sampling Frequency Index (Bits 18-21) cannot be invalid
++        uint8_t sampling_frequency_index = (buf[2] & 0x3C) >> 2;
++        if (sampling_frequency_index > 12) {
++            return false;
++        }
++
++        // Frame length (bits 30-42) must be at least the header size
++        int frame_length = ((buf[3] & 0x03) << 11) | (buf[4] << 3) | ((buf[5] & 0xE0) >> 5);
++        if (frame_length < MIN_ADTS_HEADER_SIZE) {
++            return false;
++        }
++
++        return true;
++    };
+ 
+     /* find byte-aligned syncword (12 bits = 0xFFF) */
+-    for (i = 0; i < nBytes - 1; i++) {
++    for (int i = 0; i < nBytes - 1; i++) {
+         if ( (buf[i+0] & SYNCWORDH) == SYNCWORDH && (buf[i+1] & SYNCWORDL) == SYNCWORDL ){
+-            return i;
++            int frame_length = ((buf[i + 3] & 0x03) << 11) | (buf[i + 4] << 3) | ((buf[i + 5] & 0xE0) >> 5);
++            if (i + frame_length + MIN_ADTS_HEADER_SIZE > nBytes) {
++                return -1; // Puffergrenze überschritten, kein gültiger Header
++            }
++            /* find a second byte-aligned syncword (12 bits = 0xFFF) */
++            if ( (buf[i + frame_length + 0] & SYNCWORDH) == SYNCWORDH && (buf[i + frame_length + 1] & SYNCWORDL) == SYNCWORDL ){
++                return validate(&buf[i]) ? i : -1;
++            }
+         }
+     }
+ 

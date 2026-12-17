@@ -1,0 +1,20 @@
+# --- Not for the public repo ---
+# Sound and image content: third-party copyrighted material (memes, film/TV/game clips)
+/SD/
+# Vendor product page, vendor repo zip, schematics, v1 card content, GIF originals (third-party, copyrighted)
+/referenz/
+# Serial captures and framebuffer dumps (large, machine-specific)
+/logs/
+# Local Claude Code settings
+.claude/settings.local.json
+
+# SketchUp autosave/backup files (3D/: keep .skp, .3mf, .stl)
+*.skb
+3D/*.tmp
+
+# Build output
+build/
+*.bin
+*.elf
+__pycache__/
+/firmware/libraries/

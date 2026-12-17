@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Soundboard Rastervarianten</title>
+<meta name="claude:search" content="Vergleich von Raster-Layouts für ein Touch-Soundboard auf einem 5-Zoll-Display mit 800x480 Pixeln, gefüllt mit 28 Beispielbildern. Man wählt eine Variante, blättert durch Seiten, tippt Buttons an und hört den Sound. Daneben Buttongröße in Pixel und Millimeter sowie Vor- und Nachteile.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: workshop comparison sheet, terse and technical
+   IDEA: the same device on the bench five times, each running a different grid
+   PICTURE: the selected variant large and live, all variants as a row of small devices below
+   COLOUR and TYPE: graphite ground, signal yellow accent, Barlow + Barlow Condensed
+   LAYOUT: variant tabs, device + facts side by side, thumbnail strip, comparison table */
+:root{color-scheme:light dark;--bg:light-dark(#e9e7e2,#141517);--ink:light-dark(#18191b,#ecebe7);--mut:light-dark(#5d5f63,#9a9ca1);--card:light-dark(#fff,#1d1f22);--line:light-dark(#d3d0c9,#2e3135);--acc:#f5c400;--ok:light-dark(#1d7a46,#5fd08f);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,46px);font-weight:800}h2{font-size:28px;font-weight:700;margin-bottom:12px}h3{font-size:24px;font-weight:700}
+.band{padding:clamp(20px,3.5vw,48px) max(5vw,16px);max-width:1320px;margin:0 auto}
+.lead{color:var(--mut);max-width:75ch;margin:8px 0 18px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.tabs button,.opt button{font:600 15px Barlow,sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.tabs button[aria-pressed=true],.opt button[aria-pressed=true]{background:var(--acc);color:#111;border-color:var(--acc)}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+@media(max-width:980px){.main{grid-template-columns:minmax(0,1fr)}}
+.bezel{background:#0b0b0c;border-radius:20px;padding:clamp(8px,1.4vw,18px);box-shadow:0 24px 60px -20px #0008,inset 0 0 0 2px #2a2a2d}
+.facts{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
+.kv b{white-space:nowrap}
+.facts ul{padding-left:18px;margin:6px 0;font-size:15px}.facts li{margin:3px 0}
+.pro::marker{content:"+  ";color:var(--ok);font-weight:700}.con::marker{content:"–  ";color:var(--bad);font-weight:700}
+.opt{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}.opt button{min-height:36px;font-size:14px;padding:0 10px}
+.note{font-size:14px;color:var(--mut);margin-top:10px}
+/* device screen: 800x480 logical px; --u = one device pixel */
+.scr{container-type:inline-size;aspect-ratio:5/3;position:relative;overflow:hidden;border-radius:3px;background:var(--t-bg);color:var(--t-ink);
+  --t-bg:#101113;--t-tile:#1c1e22;--t-ink:#f1f1ee;--t-mut:#8d9097;--t-line:#2c2f34}
+.scr.light{--t-bg:#eceae5;--t-tile:#fff;--t-ink:#1a1b1d;--t-mut:#6a6d72;--t-line:#d4d1ca}
+.scr *{--u:calc(100cqw/800)}
+.bar{position:absolute;inset:0 0 auto;height:calc(40*var(--u));display:flex;align-items:center;justify-content:space-between;padding:0 calc(6*var(--u)) 0 calc(14*var(--u));font:700 calc(18*var(--u)) "Barlow Condensed",sans-serif;color:var(--t-mut)}
+.bar .gb{all:unset;cursor:pointer;width:calc(34*var(--u));height:calc(34*var(--u));display:grid;place-items:center;border-radius:calc(8*var(--u))}
+.bar svg{width:calc(26*var(--u));height:calc(26*var(--u))}
+.pages{position:absolute;inset:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.pages::-webkit-scrollbar{display:none}
+.page{flex:0 0 100%;scroll-snap-align:start;display:grid;padding:var(--gp);gap:var(--gp)}
+.tile{all:unset;position:relative;border-radius:calc(var(--r)*var(--u));background:var(--t-tile);overflow:hidden;cursor:pointer;box-shadow:inset 0 0 0 calc(1*var(--u)) var(--t-line);transition:transform .08s;display:flex;flex-direction:column}
+.tile img{flex:1;width:100%;min-height:0;object-fit:var(--fit);background:#fff;display:block}
+.tile .lbl{font:600 calc(var(--fs)*var(--u))/1.1 Barlow,sans-serif;padding:calc(4*var(--u)) calc(6*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.nolbl .tile .lbl{display:none}
+.tile.hit{transform:scale(.95);box-shadow:0 0 0 calc(4*var(--u)) var(--acc),0 0 calc(30*var(--u)) calc(4*var(--u)) #f5c40088;z-index:1}
+.tile .pb{position:absolute;left:0;bottom:0;height:calc(4*var(--u));width:0;background:var(--acc)}
+.tile.empty{cursor:default;background:transparent;box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--t-line);display:grid;place-items:center;color:var(--t-line);font:700 calc(30*var(--u)) Barlow,sans-serif}
+.tile.gear{background:transparent;align-items:center;justify-content:center;gap:calc(6*var(--u))}
+.tile.gear svg{width:calc(var(--gs)*var(--u));height:calc(var(--gs)*var(--u))}
+.dots{display:flex;gap:calc(6*var(--u))}.dots i{width:calc(8*var(--u));height:calc(8*var(--u));border-radius:50%;background:var(--t-line)}.dots i.on{background:var(--acc)}
+.gear-ic{fill:none;stroke:var(--t-mut);stroke-width:2}
+/* thumbnails */
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.th{all:unset;cursor:pointer;display:block;border-radius:14px;padding:10px;background:var(--card);border:2px solid var(--line)}
+.th[aria-pressed=true]{border-color:var(--acc)}
+.th .bezel{border-radius:10px;padding:6px;box-shadow:none}
+.th .scr .tile{pointer-events:none}
+.th b{display:block;margin-top:8px;font:700 18px "Barlow Condensed",sans-serif}.th span{font-size:13px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:15px}td,th{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left}th{font-weight:600;color:var(--mut)}td.n{text-align:right;white-space:nowrap}
+.scroll{overflow-x:auto}
+@media(prefers-reduced-motion:reduce){.tile{transition:none}}
+</style>
+</head>
+<body>
+<div class="band">
+  <h1>Rastervarianten im Vergleich</h1>
+  <p class="lead">Alle Varianten mit den 28 echten Bildern und Sounds aus <code>SD/</code>. Maßstab 800×480, Millimeter bei 5,0″ Diagonale (≈7,35 px/mm). Button antippen spielt den Sound, erneut tippen startet neu. Bei Varianten mit Seiten: wischen oder Zahnrad-Punkte beachten.</p>
+  <div class="tabs" id="tabs"></div>
+  <div class="main">
+    <div>
+      <div class="bezel"><div class="scr" id="big"></div></div>
+      <div class="opt" id="opts"></div>
+    </div>
+    <aside class="facts" id="facts"></aside>
+  </div>
+</div>
+<div class="band">
+  <h2>Alle Varianten auf einen Blick</h2>
+  <div class="thumbs" id="thumbs"></div>
+</div>
+<div class="band">
+  <h2>Vergleich</h2>
+  <div class="scroll"><table><thead><tr><th>Variante</th><th>Button (px)</th><th>Button (mm)</th><th>Sounds/Seite</th><th>Seiten für 28</th><th>Freie Plätze</th></tr></thead><tbody id="cmp"></tbody></table></div>
+  <p class="note">Bilder sind quadratisch (240×240). „Füllen“ schneidet bei nicht-quadratischen Buttons oben/unten bzw. links/rechts ab, „Einpassen“ zeigt das ganze Bild mit Rand.</p>
+</div>
+
+<script>
+{
+const NAMES=['kasse','computer_sagt_nein','sad_trombone','alarm','peng','dun_dun_dun','lachen','metal_gear_spotted','asi_airhorn','monsterkill','grillen_zirpen','pornhub','teamspeak_disconnect','win_xp','nein_doch_oh','fresse_halten','wuerde_mir_stinken','u_serious','gar_nicht_gemacht','anzeige_wegen_beleidigung','bist_du_dumm','junge_junge_junge','imperial_march','hallelujah','akte_x','3000_jahre_spaeter','emotional_damage','mimimi'];
+// local preview (file:// or localhost) reads ../SD/, published artifact serves images/ and sounds/ next to the page
+const BASE=(location.protocol==='file:'||location.hostname==='localhost')?'../SD/':'';
+const items=NAMES.map((n,i)=>{const f=String(i+1).padStart(4,'0')+'_'+n;return{f,label:n.replace(/_/g,' ').replace(/ae/g,'ä').replace(/^./,c=>c.toUpperCase()),img:BASE+'images/'+f+'.png',snd:BASE+'sounds/'+f+'.mp3'}});
+const PXMM=Math.hypot(800,480)/5/25.4;
+const V=[
+ {id:'4x3',name:'4×3 mit Seiten',cols:4,rows:3,gap:8,r:14,fs:17,gs:48,bar:false,
+  pro:['Große Buttons, Bild + Beschriftung gut lesbar','Treffsicher auch für Kinder','Zahnrad auf jeder Seite gleich'],
+  con:['3 Seiten für 28 Sounds – Wischen nötig','Sound auf Seite 3 braucht 2 Gesten']},
+ {id:'5x3',name:'5×3 mit Seiten',cols:5,rows:3,gap:8,r:12,fs:15,gs:42,bar:false,
+  pro:['Buttons fast quadratisch → Bilder ohne Beschnitt','28 Sounds passen exakt auf 2 Seiten','Noch gut lesbar'],
+  con:['Wischen nötig (2 Seiten)','Erweiterung um 1 Sound → 3. Seite']},
+ {id:'7x4bar',name:'7×4 + Leiste',cols:7,rows:4,gap:5,r:8,fs:12,gs:0,bar:true,
+  pro:['Alle 28 Sounds auf einen Blick, kein Wischen','Buttons fast quadratisch','Zahnrad in Leiste, Platz für Status (Lautstärke, USB)'],
+  con:['Buttons ~15 mm – Beschriftung sehr klein','Kein Platz für weitere Sounds ohne Seiten','40 px Höhe gehen an die Leiste']},
+ {id:'7x4',name:'7×4, Zahnrad als Button',cols:7,rows:4,gap:5,r:8,fs:12,gs:30,bar:false,
+  pro:['Zahnrad-Prinzip wie bei allen anderen','Volle Höhe für Buttons'],
+  con:['27 pro Seite → 1 Sound landet allein auf Seite 2','Gerade für 28 Sounds unpraktisch']},
+ {id:'8x4',name:'8×4',cols:8,rows:4,gap:5,r:8,fs:11,gs:28,bar:false,
+  pro:['Alle 28 Sounds + 3 freie Plätze auf einer Seite','Zahnrad bleibt unten rechts'],
+  con:['Kleinste Buttons (~13×15 mm)','Hochformatige Buttons → Bilder beschnitten','Beschriftung kaum lesbar → besser aus']}
+];
+const S={v:'4x3',fit:'cover',lbl:true,theme:'dark'};
+const gearSvg='<svg viewBox="0 0 24 24" class="gear-ic"><circle cx="12" cy="12" r="7.5" stroke-width="4" stroke-dasharray="2.95 2.95"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2.2"/></svg>';
+function geo(v){
+  const top=v.bar?40:0,W=800,H=480-top;
+  const tw=(W-v.gap*(v.cols+1))/v.cols,thh=(H-v.gap*(v.rows+1))/v.rows;
+  const cells=v.cols*v.rows,per=cells-(v.bar?0:1),pages=Math.ceil(items.length/per);
+  return{top,tw,th:thh,per,pages,free:pages*per-items.length};
+}
+function render(el,v,interactive){
+  const g=geo(v);
+  el.style.setProperty('--gp',`calc(${v.gap}*var(--u))`);el.style.setProperty('--r',v.r);el.style.setProperty('--fs',v.fs);el.style.setProperty('--gs',v.gs);el.style.setProperty('--fit',S.fit);
+  el.classList.toggle('light',S.theme==='light');el.classList.toggle('nolbl',!S.lbl);
+  let html=v.bar?`<div class="bar"><span>SOUNDBOARD · 28 Sounds</span><button class="gb" aria-label="Einstellungen">${gearSvg}</button></div>`:'';
+  html+=`<div class="pages" style="top:calc(${g.top}*var(--u))">`;
+  for(let p=0;p<g.pages;p++){
+    html+=`<div class="page" style="grid-template-columns:repeat(${v.cols},1fr);grid-template-rows:repeat(${v.rows},1fr)">`;
+    for(let k=0;k<g.per;k++){const i=p*g.per+k,it=items[i];
+      html+=it?`<button class="tile" data-i="${i}"><img src="${it.img}" alt="" loading="lazy" draggable="false"><span class="lbl">${it.label}</span><i class="pb"></i></button>`:`<div class="tile empty">+</div>`;}
+    if(!v.bar)html+=`<button class="tile gear" aria-label="Einstellungen">${gearSvg}${g.pages>1?`<span class="dots">${Array.from({length:g.pages},(_,d)=>`<i class="${d===p?'on':''}"></i>`).join('')}</span>`:''}</button>`;
+    html+='</div>';
+  }
+  el.innerHTML=html+'</div>';
+}
+function facts(v){
+  const g=geo(v),mm=x=>(x/PXMM).toFixed(0);
+  document.getElementById('facts').innerHTML=`<h3>${v.name}</h3>
+   <div class="kv"><span>Button</span><b>${Math.round(g.tw)}×${Math.round(g.th)} px</b></div>
+   <div class="kv"><span>Physisch</span><b>${mm(g.tw)}×${mm(g.th)} mm</b></div>
+   <div class="kv"><span>Seitenverhältnis</span><b>${(g.tw/g.th).toFixed(2)} : 1</b></div>
+   <div class="kv"><span>Sounds pro Seite</span><b>${g.per}</b></div>
+   <div class="kv"><span>Seiten für 28</span><b>${g.pages}</b></div>
+   <div class="kv"><span>Freie Plätze</span><b>${g.free}</b></div>
+   <ul>${v.pro.map(x=>`<li class="pro">${x}</li>`).join('')}${v.con.map(x=>`<li class="con">${x}</li>`).join('')}</ul>`;
+}
+const big=document.getElementById('big');
+function draw(){
+  const v=V.find(x=>x.id===S.v);render(big,v,true);facts(v);
+  document.getElementById('tabs').innerHTML=V.map(x=>`<button data-v="${x.id}" aria-pressed="${x.id===S.v}">${x.name}</button>`).join('');
+  document.getElementById('opts').innerHTML=
+   `<button data-fit="cover" aria-pressed="${S.fit==='cover'}">Bild füllen</button><button data-fit="contain" aria-pressed="${S.fit==='contain'}">Bild einpassen</button>`+
+   `<button data-lbl aria-pressed="${S.lbl}">Beschriftung</button><button data-th aria-pressed="${S.theme==='light'}">Hell</button>`;
+  document.getElementById('thumbs').innerHTML=V.map(x=>{const g=geo(x);return`<button class="th" data-v="${x.id}" aria-pressed="${x.id===S.v}"><div class="bezel"><div class="scr" data-t="${x.id}"></div></div><b>${x.name}</b><span>${Math.round(g.tw)}×${Math.round(g.th)} px · ${g.pages} ${g.pages>1?'Seiten':'Seite'}</span></button>`}).join('');
+  document.querySelectorAll('[data-t]').forEach(el=>render(el,V.find(x=>x.id===el.dataset.t),false));
+  document.getElementById('cmp').innerHTML=V.map(x=>{const g=geo(x);return`<tr><td><b>${x.name}</b></td><td class="n">${Math.round(g.tw)}×${Math.round(g.th)}</td><td class="n">${(g.tw/PXMM).toFixed(0)}×${(g.th/PXMM).toFixed(0)}</td><td class="n">${g.per}</td><td class="n">${g.pages}</td><td class="n">${g.free}</td></tr>`}).join('');
+}
+/* audio: one shared player, retrigger restarts */
+const players={};let cur=null,raf=0;
+function play(i,tile){
+  const it=items[i];let a=players[i];if(!a){a=players[i]=new Audio(it.snd);}
+  if(cur&&cur!==a){cur.pause();}
+  try{a.currentTime=0}catch(e){}
+  const pr=a.play();if(pr&&pr.catch)pr.catch(()=>{});cur=a;
+  big.querySelectorAll('.pb').forEach(b=>b.style.width=0);
+  const bar=tile.querySelector('.pb');cancelAnimationFrame(raf);
+  const step=()=>{if(cur!==a)return;const d=a.duration||1;bar.style.width=Math.min(100,a.currentTime/d*100)+'%';if(!a.paused&&!a.ended)raf=requestAnimationFrame(step);else bar.style.width=0};step();
+}
+big.addEventListener('click',e=>{const t=e.target.closest('.tile');if(!t||t.classList.contains('empty'))return;
+  t.classList.remove('hit');void t.offsetWidth;t.classList.add('hit');setTimeout(()=>t.classList.remove('hit'),180);
+  if(t.dataset.i!==undefined)play(+t.dataset.i,t);
+  else if(t.classList.contains('gear')){const pg=big.querySelector('.pages');pg.scrollBy({left:pg.clientWidth,behavior:'smooth'});if(pg.scrollLeft+pg.clientWidth>=pg.scrollWidth-2)pg.scrollTo({left:0,behavior:'smooth'})}});
+document.body.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.closest('#big'))return;
+  if(b.dataset.v){S.v=b.dataset.v;draw();if(b.classList.contains('th'))big.scrollIntoView({behavior:'smooth',block:'center'});return}
+  if(b.dataset.fit){S.fit=b.dataset.fit;draw();return}
+  if(b.hasAttribute('data-lbl')){S.lbl=!S.lbl;draw();return}
+  if(b.hasAttribute('data-th')){S.theme=S.theme==='dark'?'light':'dark';draw();return}});
+document.addEventListener('keydown',e=>{if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;const pg=big.querySelector('.pages');pg.scrollBy({left:(e.key==='ArrowRight'?1:-1)*pg.clientWidth,behavior:'smooth'})});
+draw();
+}
+</script>
+</body>
+</html>

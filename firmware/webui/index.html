@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Soundboard</title>
+<style>
+/* Soundboard web UI (ADR-026/033), served by the device itself (no internet in the hotspot: no external fonts/libs).
+   Layout and look follow docs/webui.html. */
+*{box-sizing:border-box;min-width:0}
+:root{--acc:#f5c400;--acc-ink:#111;--bg:#101113;--card:#1a1c20;--tile:#22252a;--ink:#f1f1ee;--mut:#8d9097;--line:#2e3238;--cols:5;color-scheme:dark}
+body.light{--bg:#f1efea;--card:#fff;--tile:#fff;--ink:#1a1b1d;--mut:#666a70;--line:#d9d5cd;color-scheme:light}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.hd{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px 8px;max-width:1100px;margin:0 auto}
+.hd b{font-size:21px;font-weight:800;letter-spacing:.01em}
+.conn{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.conn i{width:8px;height:8px;border-radius:50%;background:#3ccf6e}.conn.off i{background:#ff6b5e}
+.nav{display:flex;gap:4px;padding:0 10px 8px;overflow-x:auto;scrollbar-width:none;max-width:1100px;margin:0 auto}
+.nav button{all:unset;cursor:pointer;padding:8px 12px;border-radius:9px;font-weight:600;font-size:14px;color:var(--mut);white-space:nowrap}
+.nav button[aria-current=true]{background:var(--acc);color:var(--acc-ink)}
+main{padding:14px 14px 90px;max-width:1100px;margin:0 auto}
+h3{font-size:19px;font-weight:700;margin:18px 0 8px}h3:first-child{margin-top:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}.row.col{flex-direction:column;align-items:flex-start}
+.row small,.mut{color:var(--mut);font-size:12.5px;display:block;line-height:1.3}
+.btn{all:unset;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 14px;border-radius:10px;background:var(--tile);border:1px solid var(--line);font-weight:600;font-size:14px;box-sizing:border-box;text-align:center}
+.btn.pri{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.btn.sm{min-height:32px;padding:0 10px;font-size:13px}
+.btn.danger{color:#ff6b5e}.btn:disabled,.btn[disabled]{opacity:.45;cursor:default;pointer-events:none}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.seg{display:inline-flex;gap:4px;flex-wrap:wrap}
+.seg button{all:unset;cursor:pointer;padding:6px 10px;border-radius:8px;background:var(--tile);border:1px solid var(--line);font-weight:600;font-size:13px}
+.seg button[aria-pressed=true]{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.sw{all:unset;cursor:pointer;width:46px;height:26px;border-radius:13px;background:var(--line);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+.sw[aria-checked=true]{background:var(--acc)}.sw[aria-checked=true]::after{left:23px}
+input[type=range]{accent-color:var(--acc);width:100%}
+input[type=text],select{width:100%;font:inherit;font-size:15px;padding:9px 10px;border-radius:9px;border:1px solid var(--line);background:var(--tile);color:var(--ink)}
+label.f{display:block;font-weight:600;font-size:12.5px;color:var(--mut);margin:10px 0 4px}label.f b{color:var(--ink)}
+.pghd{display:flex;align-items:center;gap:8px;margin:16px 0 8px}.pghd:first-child{margin-top:4px}
+.pghd b{font-size:18px}.pghd input{width:auto;flex:1;max-width:240px;padding:4px 8px}
+.grid{display:grid;grid-template-columns:repeat(min(var(--cols),4),1fr);gap:8px}
+@media(min-width:700px){.grid{grid-template-columns:repeat(var(--cols),1fr)}}
+.tile{position:relative;aspect-ratio:1;border-radius:12px;overflow:hidden;background:var(--tile);border:1px solid var(--line);cursor:pointer;user-select:none;-webkit-user-select:none}
+.tile img{width:100%;height:100%;object-fit:var(--fit,cover);display:block;background:#fff;pointer-events:none}
+.tile .lb{position:absolute;left:0;right:0;bottom:0;padding:10px 4px 3px;font-weight:600;font-size:11.5px;line-height:1.1;color:#fff;background:linear-gradient(#0000,#000c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.tile .ac{position:absolute;top:4px;right:4px;display:flex;gap:4px;opacity:0;transition:opacity .15s}
+.tile:hover .ac,.tile.sel .ac{opacity:1}
+@media(hover:none){.tile:hover .ac{opacity:0}.tile.sel .ac{opacity:1}}
+.tile .ac button{all:unset;cursor:pointer;width:28px;height:28px;border-radius:7px;background:#000b;color:#fff;display:grid;place-items:center;font-size:14px}
+.tile .pb{position:absolute;left:0;bottom:0;height:4px;width:0;background:var(--acc)}
+.tile.hit{outline:3px solid var(--acc);outline-offset:-3px}
+.tile.gear{display:grid;place-items:center;background:transparent;border-style:dashed;cursor:default;color:var(--mut);font-size:11px;text-align:center;padding:4px}
+.tile .miss{position:absolute;inset:0;display:grid;place-items:center;background:#000b;color:#ffb020;font-weight:700;font-size:12px;text-align:center;padding:4px}
+.tile .nm{position:absolute;inset:0;display:grid;place-items:center;padding:6px;text-align:center;font-weight:600;font-size:13px}
+.sorting .tile:not(.gear){animation:wig .3s ease-in-out infinite alternate;cursor:grab;touch-action:none}
+.sorting .tile .ac{display:none}
+.sorting .tile.drag{opacity:.35;animation:none;outline:2px dashed var(--acc);outline-offset:-2px}
+@keyframes wig{from{rotate:-1.2deg}to{rotate:1.2deg}}
+.ghost{position:fixed;z-index:60;pointer-events:none;border-radius:12px;overflow:hidden;box-shadow:0 0 0 3px var(--acc),0 14px 30px #000a;transform:scale(1.08) rotate(-2deg)}
+.ghost img{width:100%;height:100%;object-fit:cover;display:block}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:var(--mut);cursor:pointer}
+.drop.over{border-color:var(--acc);color:var(--ink)}
+.drop b{display:block;color:var(--ink);font-size:16px}
+.stor{height:10px;border-radius:5px;background:var(--tile);overflow:hidden;margin:6px 0 2px;border:1px solid var(--line)}
+.stor i{display:block;height:100%;background:var(--acc);width:0}
+.fl{width:100%;border-collapse:collapse;font-size:14px}
+.fl td{padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
+.fl td:first-child{width:42px}
+.fl img{width:36px;height:36px;border-radius:6px;object-fit:cover;display:block;background:#fff}
+.fl .ic{width:36px;height:36px;border-radius:6px;background:var(--tile);display:grid;place-items:center;font-size:16px}
+.fl .fn{word-break:break-all;font-weight:600}
+.fl .act{white-space:nowrap;text-align:right}
+.tag{display:inline-block;font-weight:700;font-size:10.5px;padding:1px 6px;border-radius:5px;background:var(--tile);border:1px solid var(--line);color:var(--mut);margin-left:4px}
+.tag.warn{color:#111;background:#ffb020;border-color:#ffb020}
+.up{font-size:13px;margin:6px 0}.up .stor{height:6px}
+.sheet{position:fixed;inset:0;z-index:40;background:#000a;display:none;align-items:flex-end;justify-content:center}
+@media(min-width:700px){.sheet{align-items:center}}
+.sheet.on{display:flex}
+.sh{background:var(--card);color:var(--ink);width:100%;max-width:680px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px;border-top:3px solid var(--acc)}
+@media(min-width:700px){.sh{border-radius:16px;border:1px solid var(--line);border-top:3px solid var(--acc)}}
+.sh h4{font-size:21px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
+.sh h4 button{all:unset;cursor:pointer;font-size:22px;color:var(--mut);padding:0 4px}
+.foot{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.edg{display:grid;grid-template-columns:1fr;gap:4px 16px}
+@media(min-width:620px){.edg{grid-template-columns:200px 1fr}}
+.edimg{width:100%;max-width:200px;aspect-ratio:1;border-radius:12px;object-fit:cover;background:#fff;display:block}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 10px;border-radius:14px;background:var(--tile);border:1px solid var(--line);font-weight:600;font-size:13px}
+.chip button{all:unset;cursor:pointer;width:20px;height:20px;border-radius:50%;text-align:center;line-height:20px;background:var(--line)}
+.steps{display:flex;gap:6px;margin-bottom:10px}.steps span{flex:1;height:4px;border-radius:2px;background:var(--line)}.steps span.on{background:var(--acc)}
+canvas{display:block;max-width:100%}
+.crop{position:relative;width:min(280px,100%);aspect-ratio:1;margin:0 auto;border-radius:12px;overflow:hidden;background:#000;touch-action:none;cursor:grab}
+.crop canvas{width:100%;height:100%}
+.crop::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 2px var(--acc);border-radius:12px;pointer-events:none}
+.wave{position:relative;height:110px;border-radius:10px;background:var(--tile);border:1px solid var(--line);overflow:hidden;touch-action:none}
+.wave canvas{width:100%;height:100%}
+.wave .sel{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--acc) 22%,transparent);border-left:3px solid var(--acc);border-right:3px solid var(--acc);pointer-events:none}
+.wave .h{position:absolute;top:0;bottom:0;width:30px;margin-left:-15px;cursor:ew-resize}
+.wave .ph{position:absolute;top:0;bottom:0;width:2px;background:#fff;display:none}
+.note{font-size:12.5px;color:var(--mut);margin:8px 0 0}
+.st{display:grid;grid-template-columns:minmax(0,150px) 1fr 54px;gap:8px;align-items:center;font-size:14px;padding:4px 0}
+.st span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.st i{height:10px;border-radius:5px;background:var(--acc);display:block}.st b{text-align:right}
+.toast{position:fixed;left:50%;bottom:16px;transform:translate(-50%,10px);max-width:90%;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:10px;font-weight:600;font-size:14px;z-index:70;opacity:0;transition:.2s;pointer-events:none}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.sws{display:flex;gap:7px;flex-wrap:wrap}
+.swc{all:unset;cursor:pointer;width:30px;height:30px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 2px #0003}
+.swc[aria-pressed=true]{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
+.two{display:grid;grid-template-columns:1fr;gap:0 16px}
+@media(min-width:760px){.two{grid-template-columns:1fr 1fr}}
+.banner{background:color-mix(in srgb,var(--acc) 18%,var(--card));border:1px solid var(--acc);border-radius:12px;padding:10px 12px;margin-bottom:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.busy{position:fixed;inset:0;z-index:80;background:#000a;display:none;place-items:center}
+.busy.on{display:grid}.busy div{background:var(--card);border-radius:14px;padding:18px 22px;min-width:260px;border-top:3px solid var(--acc)}
+@media(prefers-reduced-motion:reduce){.sorting .tile{animation:none}}
+</style>
+</head>
+<body>
+<div class="top"><div class="hd"><b>Soundboard</b><span class="conn" id="conn"><i></i><span id="connTxt">…</span></span></div><nav class="nav" id="nav"></nav></div>
+<main id="main"><p class="mut">Lädt …</p></main>
+<div class="toast" id="toast"></div>
+<div class="sheet" id="sheet"><div class="sh" id="sh"></div></div>
+<div class="busy" id="busy"><div id="busyBox"></div></div>
+<input type="file" id="fileIn" hidden>
+<script>
+'use strict';
+/* ============ state ============ */
+let D=null;              // /api/state
+let tab='board',sorting=false,ffilter='all';
+const $=id=>document.getElementById(id);
+const t=(de,en)=>D&&D.settings.lang==='en'?en:de;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sdUrl=p=>'/sd'+p.split('/').map(encodeURIComponent).join('/');
+const kb=b=>b>=1073741824?(b/1073741824).toFixed(1)+' GB':b>=1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';
+const per=()=>{const[c,r]=D.settings.grid.split('x').map(Number);return c*r-1};
+const pagesN=()=>Math.max(1,Math.ceil(D.buttons.length/per()));
+const btnById=id=>D.buttons.find(b=>b.id===id);
+const fileBy=p=>D.files.find(f=>f.path===p);
+const fmtDb=d=>(d>0?'+':d<0?'−':'±')+Math.abs(d)+' dB';
+const slug=s=>s.toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
+const safeName=n=>{const d=n.lastIndexOf('.');const b=d>0?n.slice(0,d):n,e=d>0?n.slice(d).toLowerCase():'';return(slug(b)||'datei')+e.replace(/[^.a-z0-9]/g,'')};
+function toast(m){const e=$('toast');e.textContent=m;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2400)}
+function busy(html){const b=$('busy');if(html===false){b.classList.remove('on');return}$('busyBox').innerHTML=html;b.classList.add('on')}
+
+/* ============ API ============ */
+async function api(path,body,method='POST'){
+  const o={method};if(body!==undefined){o.headers={'Content-Type':'application/json'};o.body=JSON.stringify(body)}
+  const r=await fetch(path,o);if(!r.ok){let m=r.status;try{m=(await r.json()).error||m}catch(e){}throw new Error(m)}
+  return r.json().catch(()=>({}))}
+async function load(){const r=await fetch('/api/state',{cache:'no-store'});D=await r.json();look();setConn(true)}
+function upload(path,blob,onProg){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST','/api/upload?path='+encodeURIComponent(path));
+  x.upload.onprogress=e=>onProg&&e.lengthComputable&&onProg(e.loaded/e.total);x.onload=()=>x.status===200?res():rej(new Error('HTTP '+x.status));x.onerror=()=>rej(new Error(t('Verbindung verloren','Connection lost')));
+  const f=new FormData();f.append('file',blob,path.split('/').pop());x.send(f)})}
+async function setSetting(k,v){D.settings[k]=v;look();render();try{await api('/api/settings',{[k]:v});toast(t('Auf dem Gerät übernommen','Applied on the device'))}catch(e){toast('⚠ '+e.message)}}
+function setConn(ok){$('conn').classList.toggle('off',!ok);$('connTxt').textContent=ok?t('Verbunden','Connected')+' · '+D.ssid:t('Keine Verbindung','No connection')}
+setInterval(async()=>{if(document.hidden)return;try{await fetch('/api/ping',{cache:'no-store'});setConn(true)}catch(e){setConn(false)}},20000);
+
+/* ============ look ============ */
+function look(){const s=D.settings;document.body.classList.toggle('light',s.design==='light'&&s.pack==='std');
+  document.documentElement.style.setProperty('--acc',s.accent);const n=parseInt(s.accent.slice(1),16);
+  document.documentElement.style.setProperty('--acc-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#111':'#fff');
+  document.documentElement.style.setProperty('--cols',s.grid.split('x')[0]);document.documentElement.style.setProperty('--fit',s.fit);document.documentElement.lang=s.lang}
+const TABS=()=>[['board','Buttons'],['files',t('Dateien','Files')],['settings',t('Einstellungen','Settings')],['system','System']];
+function render(){if(!D)return;$('nav').innerHTML=TABS().map(([k,n])=>`<button data-tab="${k}" aria-current="${tab===k}">${n}</button>`).join('');
+  $('main').innerHTML={board,files:filesView,settings,system}[tab]()}
+const sw=(k,v)=>`<button class="sw" role="switch" aria-checked="${!!v}" data-sw="${k}"></button>`;
+const seg=(k,opts,v)=>`<div class="seg">${opts.map(([val,l])=>`<button data-seg="${k}" data-val="${val}" aria-pressed="${String(v)===String(val)}">${l}</button>`).join('')}</div>`;
+
+/* ============ board ============ */
+const still=b=>b.image||'';
+function tileHtml(b){const img=still(b),miss=!b.sound||(!b.image&&!b.gif);
+  return`<div class="tile" data-id="${esc(b.id)}">${img?`<img src="${sdUrl(img)}" alt="" draggable="false" loading="lazy">`:`<span class="nm">${esc(b.label)}</span>`}<span class="lb">${esc(b.label)}</span>${miss?`<span class="miss">⚠ ${t('Datei fehlt','File missing')}</span>`:''}
+  <span class="ac"><button data-dev="${esc(b.id)}" title="${t('Auf dem Gerät abspielen','Play on device')}">📡</button><button data-edit="${esc(b.id)}" title="${t('Bearbeiten','Edit')}">✎</button></span><i class="pb"></i></div>`}
+function board(){const P=per();let h='';
+  if(D.newSounds.length)h+=`<div class="banner"><span>${t(`${D.newSounds.length} neue Sounds auf der Karte, die noch keinen Button haben`,`${D.newSounds.length} new sounds on the card without a button`)}</span><button class="btn sm pri" data-addnew>${t('Alle hinzufügen','Add all')}</button></div>`;
+  h+=`<div class="bar" style="justify-content:space-between;margin-bottom:6px"><span class="mut">${t('Tippen = im Browser anhören, 📡 = auf dem Gerät, ✎ = bearbeiten','Tap = listen in browser, 📡 = on device, ✎ = edit')}</span>
+   <span class="bar"><button class="btn sm ${sorting?'pri':''}" data-sort>${sorting?t('Fertig','Done'):t('Sortieren','Sort')}</button><button class="btn sm pri" data-new>+ ${t('Neuer Button','New button')}</button></span></div>`;
+  for(let p=0;p<pagesN();p++){const bs=D.buttons.slice(p*P,p*P+P);const nm=D.pages[p]||'';
+    h+=`<div class="pghd"><b>${p+1}</b><input type="text" value="${esc(nm)}" placeholder="${t('Seitenname','Page name')}" data-pname="${p}" maxlength="40"><span class="mut">${bs.length} Sounds</span></div>
+      <div class="grid">${bs.map(tileHtml).join('')}<div class="tile gear">⚙<br>${t('Zahnrad (Gerät)','Gear (device)')}</div></div>`}
+  return`<div class="${sorting?'sorting':''}" id="boardWrap">${h}</div>`}
+
+/* playback in the browser: same chain/trim/speed/volume as on the device */
+let cur=null;
+function play(id){stopPlay();const b=btnById(id);if(!b||!b.sound)return;
+  const seq=[b,...b.chain.map(btnById).filter(x=>x&&x.sound)];let k=0;cur={id};
+  if(b.gif&&D.settings.gif&&D.settings.anim)document.querySelectorAll(`.tile[data-id="${CSS.escape(id)}"] img`).forEach(m=>m.src=sdUrl(b.gif));
+  const next=()=>{if(!cur||cur.id!==id)return;if(k>=seq.length){stopPlay();return}const x=seq[k];const a=new Audio(sdUrl(x.sound));
+    a.volume=Math.max(0,Math.min(1,D.settings.volume/100*Math.pow(10,x.db/20)));a.preservesPitch=false;a.playbackRate=x.rate/100;
+    const tr=x.trim;if(tr)a.currentTime=tr[0];cur.a=a;a.play().catch(()=>{});
+    a.ontimeupdate=()=>{if(tr&&a.currentTime>=tr[1]){a.pause();k++;next();return}const pb=document.querySelector(`.tile[data-id="${CSS.escape(id)}"] .pb`);if(pb&&a.duration)pb.style.width=((k+a.currentTime/a.duration)/seq.length*100)+'%'};
+    a.onended=()=>{k++;next()}};next()}
+function stopPlay(){if(cur&&cur.a)cur.a.pause();const id=cur&&cur.id;cur=null;document.querySelectorAll('.pb').forEach(b=>b.style.width=0);
+  if(id){const b=btnById(id);if(b&&b.image)document.querySelectorAll(`.tile[data-id="${CSS.escape(id)}"] img`).forEach(m=>m.src=sdUrl(b.image))}}
+
+/* sort: live insert-and-shift, saved on drop */
+let drag=null;
+document.addEventListener('pointerdown',e=>{if(!sorting)return;const tl=e.target.closest('.tile[data-id]');if(!tl)return;e.preventDefault();
+  const r=tl.getBoundingClientRect(),g=document.createElement('div');g.className='ghost';const im=tl.querySelector('img');g.innerHTML=im?`<img src="${im.src}" alt="">`:'';
+  Object.assign(g.style,{width:r.width+'px',height:r.height+'px',background:'var(--tile)'});document.body.appendChild(g);
+  drag={id:tl.dataset.id,g,ox:e.clientX-r.left,oy:e.clientY-r.top,moved:false};tl.classList.add('drag');mv(e)});
+function mv(e){if(!drag)return;drag.g.style.left=(e.clientX-drag.ox)+'px';drag.g.style.top=(e.clientY-drag.oy)+'px';
+  const el=document.elementFromPoint(e.clientX,e.clientY),tl=el&&el.closest('.tile[data-id]');
+  if(tl&&tl.dataset.id!==drag.id){const ids=D.buttons.map(b=>b.id),from=ids.indexOf(drag.id),to=ids.indexOf(tl.dataset.id);const[b]=D.buttons.splice(from,1);D.buttons.splice(to,0,b);drag.moved=true;
+    $('main').innerHTML=board();const d=document.querySelector(`.tile[data-id="${CSS.escape(drag.id)}"]`);if(d)d.classList.add('drag')}
+  if(e.clientY<70)scrollBy(0,-12);if(e.clientY>innerHeight-40)scrollBy(0,12)}
+addEventListener('pointermove',mv);
+addEventListener('pointerup',async()=>{if(!drag)return;drag.g.remove();const moved=drag.moved;drag=null;$('main').innerHTML=board();
+  if(moved){try{await api('/api/order',D.buttons.map(b=>b.id));toast(t('Reihenfolge auf dem Gerät gespeichert','Order saved on the device'))}catch(e){toast('⚠ '+e.message);await load();render()}}});
+
+/* ============ sheet ============ */
+function openSheet(h){$('sh').innerHTML=h;$('sheet').classList.add('on');$('sh').scrollTop=0}
+function closeSheet(){$('sheet').classList.remove('on');$('sh').innerHTML='';stopWave();stopPlay()}
+function confirmBox(title,text,okLabel,ok){openSheet(`<h4>${title}</h4><p>${text}</p><div class="foot"><button class="btn" data-close>${t('Abbrechen','Cancel')}</button><button class="btn pri" id="cOk">${okLabel}</button></div>`);$('cOk').onclick=()=>{closeSheet();ok()}}
+
+/* ============ button editor ============ */
+let ed=null;  // {id, b: working copy}
+function editor(id){const b=btnById(id);ed={id,b:JSON.parse(JSON.stringify(b)),newImg:null};edRender()}
+function edRender(){const b=ed.b;const snds=D.files.filter(f=>f.path.startsWith('/sounds/')).map(f=>f.path.slice(8));
+  const imgs=D.files.filter(f=>/^\/images\/[^/]+$/.test(f.path)).map(f=>f.path.slice(8));
+  const sOpt=['',...snds].map(n=>`<option value="${esc(n)}" ${n===b.soundFile?'selected':''}>${n?esc(n):t('(passend zum Namen)','(matching the name)')}</option>`).join('');
+  const iOpt=['',...imgs].map(n=>`<option value="${esc(n)}" ${n===b.imageFile?'selected':''}>${n?esc(n):t('(passend zum Namen)','(matching the name)')}</option>`).join('');
+  const imgSrc=ed.newImg?URL.createObjectURL(ed.newImg):(b.image?sdUrl(b.image):'');
+  openSheet(`<h4>${t('Button bearbeiten','Edit button')}<button data-close>×</button></h4>
+  <div class="edg"><div>${imgSrc?`<img class="edimg" src="${imgSrc}" alt="">`:`<div class="edimg" style="display:grid;place-items:center">?</div>`}<div class="mut" style="margin-top:6px;word-break:break-all">${esc(b.id)}</div>
+   <div class="bar" style="margin-top:8px"><button class="btn sm" data-edcrop ${b.image||ed.newImg?'':'disabled'}>✂ ${t('Zuschneiden','Crop')}${ed.newImg?' ✓':''}</button><button class="btn sm" data-edimgnew>🖼 ${t('Neues Bild','New image')}</button></div></div>
+  <div><label class="f">${t('Name','Name')}</label><input type="text" id="edName" value="${esc(b.custom?b.label:'')}" placeholder="${esc(b.custom?'':b.label)}" maxlength="40">
+   <label class="f">Sound</label><select id="edSnd">${sOpt}</select>
+   <div class="bar" style="margin-top:6px"><button class="btn sm" data-edprev>▶ ${t('Im Browser','In browser')}</button><button class="btn sm" data-dev="${esc(b.id)}">📡 ${t('Auf dem Gerät','On device')}</button><button class="btn sm" data-edtrim>✂ ${t('Kürzen','Trim')}${b.trim?' ✓':''}</button>${b.trim?`<button class="btn sm" data-edtrimoff>${t('Ungekürzt','Untrimmed')}</button>`:''}</div>
+   ${b.trim?`<p class="note">${t('Gekürzt','Trimmed')}: ${b.trim[0].toFixed(2)} – ${b.trim[1].toFixed(2)} s</p>`:''}
+   <label class="f">${t('Bild','Image')}</label><select id="edImg">${iOpt}</select>
+   <label class="f">${t('Lautstärke relativ zum Master','Volume relative to master')}: <b id="oDb">${fmtDb(b.db)}</b></label><input type="range" min="-12" max="6" value="${b.db}" data-r="db">
+   <label class="f">${t('Tempo / Tonhöhe','Speed / pitch')}: <b id="oRate">${b.rate} %</b></label><input type="range" min="50" max="200" step="10" value="${b.rate}" data-r="rate">
+   <p class="note">${t('Wie ein Plattenspieler: schneller = höher.','Like a record player: faster = higher.')}</p>
+   <label class="f">${t('Sound-Kette – danach abspielen','Sound chain – play afterwards')}</label><div class="chips" id="chips"></div></div></div>
+  <div class="foot"><button class="btn danger" data-eddel style="margin-right:auto">🗑 ${t('Button entfernen','Remove button')}</button><button class="btn" data-close>${t('Abbrechen','Cancel')}</button><button class="btn pri" data-edsave>${t('Speichern','Save')}</button></div>`);
+  chipsUI()}
+function chipsUI(){const b=ed.b;$('chips').innerHTML=b.chain.map((c,k)=>`<span class="chip">${esc((btnById(c)||{label:c}).label)}<button data-chdel="${k}">×</button></span>`).join('')+
+  (b.chain.length<3?`<select id="chAdd" style="width:auto"><option value="">+ Sound…</option>${D.buttons.filter(x=>x.id!==b.id).map(x=>`<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select>`:'')}
+function edCollect(){const b=ed.b;b.labelIn=$('edName').value.trim();b.soundFile=$('edSnd').value;b.imageFile=$('edImg').value}
+async function edSave(){edCollect();const b=ed.b,o=btnById(ed.id);busy(t('Speichern …','Saving …'));
+  try{let imgChanged=false;
+    if(ed.newImg){const base=b.imageFile?b.imageFile.replace(/\.[^.]+$/,''):b.id;const name=base+'.png';await upload('/images/'+name,ed.newImg);
+      if(b.imageFile&&!/\.png$/i.test(b.imageFile)||b.imageFile&&b.imageFile!==name)b.imageFile=name;imgChanged=true}
+    await api('/api/button?id='+encodeURIComponent(ed.id),{label:b.labelIn,db:b.db,rate:b.rate,trim:b.trim||[],chain:b.chain,soundFile:b.soundFile,imageFile:b.imageFile,imageChanged:imgChanged});
+    ed=null;closeSheet();await load();render();toast(t('Gespeichert – auf dem Gerät übernommen','Saved – applied on the device'))}catch(e){toast('⚠ '+e.message)}busy(false)}
+
+/* ============ image cropper (canvas, 240x240 PNG) ============ */
+let cr=null;
+function cropper(src,done,back){
+  openSheet(`<h4>${t('Bild zuschneiden','Crop image')}<button data-close>×</button></h4>
+   <div class="crop" id="crop"><canvas id="cv" width="560" height="560"></canvas></div>
+   <label class="f">Zoom</label><input type="range" id="zoom" min="1" max="4" step="0.01" value="1">
+   <div class="bar" style="justify-content:space-between;margin-top:8px"><span class="mut">${t('Ziehen zum Verschieben · Ergebnis: 240×240 px','Drag to move · result: 240×240 px')}</span></div>
+   <div class="foot"><button class="btn" data-back>${t('Zurück','Back')}</button><button class="btn pri" data-cropok>${t('Übernehmen','Apply')}</button></div>`);
+  const im=new Image();cr={im,z:1,ox:0,oy:0,done,back};im.onload=drawCrop;im.src=src;
+  $('zoom').oninput=e=>{cr.z=+e.target.value;drawCrop()};
+  const c=$('crop');c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);const sx=e.clientX,sy=e.clientY,ox=cr.ox,oy=cr.oy,k=560/c.clientWidth;
+    c.onpointermove=ev=>{cr.ox=ox+(ev.clientX-sx)*k;cr.oy=oy+(ev.clientY-sy)*k;drawCrop()};c.onpointerup=()=>c.onpointermove=null}}
+function drawCrop(){const im=cr.im;if(!im.naturalWidth)return;const V=560,s=V/Math.min(im.naturalWidth,im.naturalHeight)*cr.z,w=im.naturalWidth*s,h=im.naturalHeight*s;
+  cr.ox=Math.min((w-V)/2,Math.max(-(w-V)/2,cr.ox));cr.oy=Math.min((h-V)/2,Math.max(-(h-V)/2,cr.oy));
+  const g=$('cv').getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,V,V);g.drawImage(im,(V-w)/2+cr.ox,(V-h)/2+cr.oy,w,h)}
+function cropBlob(){return new Promise(res=>{const o=document.createElement('canvas');o.width=o.height=240;const g=o.getContext('2d');g.imageSmoothingQuality='high';g.drawImage($('cv'),0,0,240,240);o.toBlob(res,'image/png')})}
+// whole image to 240x240 without user interaction (cover + centre), e.g. GIF still frame
+function autoCrop(src){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{const o=document.createElement('canvas');o.width=o.height=240;const g=o.getContext('2d'),s=240/Math.min(im.naturalWidth,im.naturalHeight);
+  g.fillStyle='#fff';g.fillRect(0,0,240,240);g.imageSmoothingQuality='high';g.drawImage(im,(240-im.naturalWidth*s)/2,(240-im.naturalHeight*s)/2,im.naturalWidth*s,im.naturalHeight*s);o.toBlob(res,'image/png')};im.onerror=rej;im.src=src})}
+
+/* ============ sound trimmer (Web Audio) ============ */
+let tr=null,actx=null,wsrc=null;
+async function decodeAudio(src){actx=actx||new AudioContext();const ab=src instanceof Blob?await src.arrayBuffer():await(await fetch(src)).arrayBuffer();return actx.decodeAudioData(ab)}
+async function trimmer(src,init,done,back){
+  openSheet(`<h4>${t('Sound kürzen','Trim sound')}<button data-close>×</button></h4>
+   <div class="wave" id="wave"><canvas id="wcv" width="1200" height="220"></canvas><div class="sel" id="wsel"></div><div class="h" id="hS"></div><div class="h" id="hE"></div><div class="ph" id="wph"></div></div>
+   <div class="bar" style="justify-content:space-between;margin-top:6px"><span id="wtime" class="mut">${t('lädt …','loading …')}</span><button class="btn sm" data-wplay>▶ ${t('Auswahl anhören','Play selection')}</button></div>
+   <p class="note">${t('Die Datei bleibt unverändert; das Gerät spielt nur den gewählten Bereich.','The file stays unchanged; the device only plays the selected range.')}</p>
+   <div class="foot"><button class="btn" data-back>${t('Zurück','Back')}</button><button class="btn pri" data-trimok>${t('Übernehmen','Apply')}</button></div>`);
+  tr={done,back,s:0,e:0,buf:null};
+  try{tr.buf=await decodeAudio(src)}catch(e){$('wtime').textContent=t('Datei konnte nicht gelesen werden','Could not read file');return}
+  const d=tr.buf.duration;tr.s=init?init[0]:0;tr.e=init?init[1]:d;
+  const ch=tr.buf.getChannelData(0),W=1200,H=220,g=$('wcv').getContext('2d'),step=Math.ceil(ch.length/W);
+  g.fillStyle=getComputedStyle(document.body).getPropertyValue('--mut');for(let x=0;x<W;x++){let mx=0;for(let k=x*step;k<Math.min(ch.length,(x+1)*step);k++)mx=Math.max(mx,Math.abs(ch[k]));const h=Math.max(1,mx*H*.95);g.fillRect(x,(H-h)/2,1,h)}
+  trimUI();const wv=$('wave');
+  const hook=(el,key)=>{el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);el.onpointermove=ev=>{const r=wv.getBoundingClientRect();let v=Math.max(0,Math.min(1,(ev.clientX-r.left)/r.width))*d;
+    if(key==='s')tr.s=Math.min(v,tr.e-0.1);else tr.e=Math.max(v,tr.s+0.1);trimUI()};el.onpointerup=()=>el.onpointermove=null}};
+  hook($('hS'),'s');hook($('hE'),'e')}
+function trimUI(){const d=tr.buf.duration,a=tr.s/d*100,b=tr.e/d*100;$('wsel').style.left=a+'%';$('wsel').style.width=(b-a)+'%';$('hS').style.left=a+'%';$('hE').style.left=b+'%';
+  $('wtime').textContent=`${tr.s.toFixed(2)} s – ${tr.e.toFixed(2)} s · ${t('Länge','length')} ${(tr.e-tr.s).toFixed(2)} s`}
+function stopWave(){if(wsrc){try{wsrc.stop()}catch(e){}wsrc=null}}
+function wplay(){stopWave();const s=actx.createBufferSource();s.buffer=tr.buf;s.connect(actx.destination);s.start(0,tr.s,tr.e-tr.s);wsrc=s;
+  const ph=$('wph'),t0=actx.currentTime,d=tr.buf.duration;ph.style.display='block';(function f(){if(wsrc!==s||!$('wph'))return;const p=tr.s+(actx.currentTime-t0);if(p>=tr.e){ph.style.display='none';return}ph.style.left=(p/d*100)+'%';requestAnimationFrame(f)})()}
+
+/* loudness (EBU R128-like: K-weighting, 400 ms blocks, absolute + relative gate) -> dB offset to -16 LUFS (ADR-024) */
+async function loudnessDb(buf,s,e){try{const sr=buf.sampleRate,len=Math.max(1,Math.floor(((e||buf.duration)-(s||0))*sr));
+  const oc=new OfflineAudioContext(1,len,sr),src=oc.createBufferSource();src.buffer=buf;
+  const hs=oc.createBiquadFilter();hs.type='highshelf';hs.frequency.value=1681;hs.gain.value=4;const hp=oc.createBiquadFilter();hp.type='highpass';hp.frequency.value=38;hp.Q.value=.5;
+  src.connect(hs);hs.connect(hp);hp.connect(oc.destination);src.start(0,s||0);const r=await oc.startRendering(),x=r.getChannelData(0);
+  const B=Math.floor(.4*sr),H=Math.floor(.1*sr),bl=[];for(let i=0;i+B<=x.length;i+=H){let q=0;for(let k=i;k<i+B;k++)q+=x[k]*x[k];bl.push(q/B)}
+  if(!bl.length){let q=0;for(const v of x)q+=v*v;bl.push(q/x.length)}
+  const L=m=>-0.691+10*Math.log10(m||1e-12);let g=bl.filter(m=>L(m)>-70);if(!g.length)return 0;
+  const rel=L(g.reduce((a,b)=>a+b,0)/g.length)-10;g=g.filter(m=>L(m)>rel);const lufs=L(g.reduce((a,b)=>a+b,0)/g.length);
+  return Math.max(-12,Math.min(6,Math.round(-16-lufs-1.5)))  /* -1.5: calibrated so the bundled ffmpeg-loudnorm sounds give 0 dB */}catch(err){return 0}}
+
+/* ============ GIF: decode + nearest-neighbour cover-scale + re-encode (ADR-029 variants, no library) ============ */
+function gifParse(bytes){const d=bytes;let p=0;const u16=()=>{const v=d[p]|d[p+1]<<8;p+=2;return v};
+  if(String.fromCharCode(...d.slice(0,3))!=='GIF')throw new Error('no GIF');p=6;const W=u16(),H=u16(),f=d[p++],bgi=d[p++];p++;
+  let gct=null;if(f&0x80){const n=3*(1<<((f&7)+1));gct=d.slice(p,p+n);p+=n}
+  const frames=[];let gce={delay:10,disp:0,trans:-1};let loop=0;
+  while(p<d.length){const b=d[p++];
+    if(b===0x21){const l=d[p++];if(l===0xF9){p++;const pk=d[p++];gce={disp:(pk>>2)&7,delay:d[p]|d[p+1]<<8,trans:pk&1?d[p+2]:-1};p+=3;p++}
+      else{while(d[p]){p+=d[p]+1}p++}}
+    else if(b===0x2C){const x=u16(),y=u16(),w=u16(),h=u16(),fl=d[p++];let lct=null;if(fl&0x80){const n=3*(1<<((fl&7)+1));lct=d.slice(p,p+n);p+=n}
+      const inter=!!(fl&0x40),mcs=d[p++];const parts=[];let tot=0;while(d[p]){const n=d[p];parts.push(d.subarray(p+1,p+1+n));tot+=n;p+=n+1}p++;
+      const data=new Uint8Array(tot);let o=0;for(const s of parts){data.set(s,o);o+=s.length}
+      let idx=lzwDecode(mcs,data,w*h);if(inter)idx=deinterlace(idx,w,h);
+      frames.push({x,y,w,h,pal:lct||gct,idx,...gce,mcs});gce={delay:10,disp:0,trans:-1}}
+    else if(b===0x3B)break;else break}
+  return{W,H,gct,bgi,frames}}
+function lzwDecode(mcs,data,n){const out=new Uint8Array(n);const clear=1<<mcs,eoi=clear+1;let size=mcs+1,mask=(1<<size)-1,next=eoi+1;
+  const pre=new Int32Array(4096),suf=new Uint8Array(4096),len=new Uint16Array(4096);for(let i=0;i<clear;i++){pre[i]=-1;suf[i]=i;len[i]=1}
+  let bits=0,acc=0,i=0,op=0,prev=-1;const stack=new Uint8Array(4097);
+  while(op<n){while(bits<size){if(i>=data.length)return out;acc|=data[i++]<<bits;bits+=8}const code=acc&mask;acc>>>=size;bits-=size;
+    if(code===clear){size=mcs+1;mask=(1<<size)-1;next=eoi+1;prev=-1;continue}if(code===eoi)break;
+    let c=code,first;if(prev>=0&&code>=next){c=prev}
+    let sp=0;let cc=c;while(cc>=0){stack[sp++]=suf[cc];cc=pre[cc]}first=stack[sp-1];
+    for(let k=sp-1;k>=0&&op<n;k--)out[op++]=stack[k];
+    if(prev>=0&&code>=next&&op<n)out[op++]=first;
+    if(prev>=0&&next<4096){pre[next]=prev;suf[next]=code>=next?first:first;len[next]=len[prev]+1;next++;if(next>mask&&size<12){size++;mask=(1<<size)-1}}
+    prev=code}
+  return out}
+function deinterlace(idx,w,h){const o=new Uint8Array(idx.length);let r=0;for(const[s,st]of[[0,8],[4,8],[2,4],[1,2]])for(let y=s;y<h;y+=st){o.set(idx.subarray(r*w,r*w+w),y*w);r++}return o}
+function lzwEncode(mcs,idx){const clear=1<<mcs,eoi=clear+1;let size=mcs+1,next=eoi+1;const out=[];let acc=0,bits=0;
+  const put=c=>{acc|=c<<bits;bits+=size;while(bits>=8){out.push(acc&255);acc>>>=8;bits-=8}};
+  let dict=new Map();put(clear);let w=idx[0];
+  for(let i=1;i<idx.length;i++){const k=idx[i],key=w<<8|k;const v=dict.get(key);if(v!==undefined){w=v;continue}
+    put(w);if(next<4096){dict.set(key,next++);if(next>(1<<size)&&size<12)size++}else{put(clear);dict=new Map();size=mcs+1;next=eoi+1}w=k}
+  put(w);put(eoi);if(bits>0)out.push(acc&255);return new Uint8Array(out)}
+function gifScale(g,W,H){const s=Math.max(W/g.W,H/g.H),ox=(g.W*s-W)/2,oy=(g.H*s-H)/2;const out=[];
+  const bytes=[];const w8=v=>bytes.push(v&255),w16=v=>{bytes.push(v&255,v>>8&255)};
+  for(const c of'GIF89a')bytes.push(c.charCodeAt(0));w16(W);w16(H);
+  const gbits=g.gct?Math.log2(g.gct.length/3)-1:0;w8(g.gct?0xF0|gbits:0x70);w8(g.bgi||0);w8(0);if(g.gct)for(const v of g.gct)bytes.push(v);
+  bytes.push(0x21,0xFF,11,...[...'NETSCAPE2.0'].map(c=>c.charCodeAt(0)),3,1,0,0,0);
+  for(const f of g.frames){let x0=Math.round(f.x*s-ox),y0=Math.round(f.y*s-oy),x1=Math.round((f.x+f.w)*s-ox),y1=Math.round((f.y+f.h)*s-oy);
+    x0=Math.max(0,x0);y0=Math.max(0,y0);x1=Math.min(W,x1);y1=Math.min(H,y1);if(x1<=x0||y1<=y0){x0=0;y0=0;x1=1;y1=1}
+    const w=x1-x0,h=y1-y0,idx=new Uint8Array(w*h);
+    for(let y=0;y<h;y++){const sy=Math.min(f.h-1,Math.max(0,Math.floor((y0+y+.5+oy)/s)-f.y));for(let x=0;x<w;x++){const sx=Math.min(f.w-1,Math.max(0,Math.floor((x0+x+.5+ox)/s)-f.x));idx[y*w+x]=f.idx[sy*f.w+sx]}}
+    bytes.push(0x21,0xF9,4,(f.disp&7)<<2|(f.trans>=0?1:0));w16(f.delay);w8(f.trans>=0?f.trans:0);w8(0);
+    bytes.push(0x2C);w16(x0);w16(y0);w16(w);w16(h);
+    const local=f.pal&&f.pal!==g.gct;if(local){const lb=Math.log2(f.pal.length/3)-1;w8(0x80|lb)}else w8(0);if(local)for(const v of f.pal)bytes.push(v);
+    const mcs=Math.max(2,f.mcs);w8(mcs);const enc=lzwEncode(mcs,idx);for(let i=0;i<enc.length;i+=255){const n=Math.min(255,enc.length-i);w8(n);for(let k=0;k<n;k++)bytes.push(enc[i+k])}w8(0)}
+  bytes.push(0x3B);return new Blob([new Uint8Array(bytes)],{type:'image/gif'})}
+const GIF_SIZES=[['/images/',190,149],['/images/gif/150x149/',150,149],['/images/gif/124x110/',124,110]];
+
+/* ============ new button wizard ============ */
+let wz=null;
+function nextNum(){let m=0;const re=/^(\d{4})_/;for(const b of D.buttons){const x=re.exec(b.id);if(x)m=Math.max(m,+x[1])}for(const f of D.files){const x=re.exec(f.path.split('/').pop());if(x)m=Math.max(m,+x[1])}return String(m+1).padStart(4,'0')}
+function wizard(step){wz=wz||{step:1,snd:null,sndName:'',trim:null,img:null,imgUrl:'',isGif:false,crop:null,name:'',norm:true};if(step)wz.step=step;
+  const num=nextNum(),head=`<h4>${t('Neuer Button','New button')} · ${num}<button data-close>×</button></h4><div class="steps">${[1,2,3].map(k=>`<span class="${k<=wz.step?'on':''}"></span>`).join('')}</div>`;
+  if(wz.step===1)openSheet(head+`<p><b>1 · Sound</b> (MP3, WAV, M4A, OGG, FLAC)</p>
+    <div class="drop" data-pick="snd"><b>${wz.snd?esc(wz.sndName):t('Sound-Datei wählen','Choose sound file')}</b>${t('oder hierher ziehen','or drop it here')}</div>
+    <div class="bar" style="margin-top:8px">${wz.snd?`<button class="btn sm" data-wztrim>✂ ${t('Kürzen','Trim')}${wz.trim?' ✓':''}</button>`:''}</div>
+    <div class="row"><span>${t('Lautstärke angleichen','Normalize loudness')}<small>${t('wie die mitgelieferten Sounds (−16 LUFS), über die Button-Lautstärke','like the bundled sounds (−16 LUFS), via the button volume')}</small></span>${sw('_norm',wz.norm)}</div>
+    <div class="foot"><button class="btn" data-close>${t('Abbrechen','Cancel')}</button><button class="btn pri" data-wz="2" ${wz.snd?'':'disabled'}>${t('Weiter','Next')}</button></div>`);
+  if(wz.step===2)openSheet(head+`<p><b>2 · ${t('Bild','Image')}</b> (PNG, JPG, GIF)</p>
+    <div class="bar" style="align-items:flex-start"><img src="${wz.crop?URL.createObjectURL(wz.crop):wz.imgUrl||''}" alt="" style="width:96px;height:96px;border-radius:10px;object-fit:cover;background:var(--tile);${wz.imgUrl?'':'visibility:hidden'}">
+    <div class="drop" data-pick="img" style="flex:1"><b>${wz.img?t('Anderes Bild wählen','Choose another image'):t('Bild wählen','Choose image')}</b>${t('oder hierher ziehen','or drop it here')}</div></div>
+    <div class="bar" style="margin-top:8px">${wz.img&&!wz.isGif?`<button class="btn sm" data-wzcrop>✂ ${t('Zuschneiden','Crop')}${wz.crop?' ✓':''}</button>`:''}</div>
+    ${wz.isGif?`<p class="note">${t('GIF: wird im Browser in die drei Rastergrößen verkleinert, die Animation bleibt. Ein Standbild wird automatisch erzeugt.','GIF: shrunk in the browser to the three grid sizes, animation kept. A still image is created automatically.')}</p>`:`<p class="note">${t('Ohne Zuschneiden wird die Bildmitte genommen (240×240).','Without cropping the centre is used (240×240).')}</p>`}
+    <div class="foot"><button class="btn" data-wz="1">${t('Zurück','Back')}</button><button class="btn pri" data-wz="3" ${wz.img?'':'disabled'}>${t('Weiter','Next')}</button></div>`);
+  if(wz.step===3){const nm=wz.name||wz.sndName.replace(/\.[^.]+$/,'').replace(/^\d+_/,'').replace(/[_-]+/g,' ').replace(/^./,c=>c.toUpperCase());wz.name=nm;
+    openSheet(head+`<p><b>3 · Name</b></p><input type="text" id="wzName" value="${esc(nm)}" maxlength="40">
+    <p class="note">${t('Dateien auf der SD-Karte','Files on the SD card')}: <code id="wzFiles"></code><br>${t('Der Button wird hinten angehängt.','The button is appended at the end.')}</p><div id="wzProg"></div>
+    <div class="foot"><button class="btn" data-wz="2">${t('Zurück','Back')}</button><button class="btn pri" data-wzgo>${t('Hochladen & anlegen','Upload & create')}</button></div>`);wzFiles()}}
+function wzBase(){return nextNum()+'_'+(slug($('wzName').value)||'sound')}
+function wzExt(){const m=/\.[a-z0-9]+$/i.exec(wz.sndName);return(m?m[0]:'.mp3').toLowerCase()}
+function wzFiles(){$('wzFiles').textContent=`${wzBase()}${wzExt()} · ${wzBase()}.png${wz.isGif?' · '+wzBase()+'.gif (+2)':''}`}
+async function wzCreate(){const base=wzBase(),label=$('wzName').value.trim(),prog=$('wzProg');
+  const step=async(txt,fn)=>{prog.innerHTML=`<div class="up">${esc(txt)}<div class="stor"><i id="wzBar"></i></div></div>`;await fn(p=>{const b=$('wzBar');if(b)b.style.width=(p*100)+'%'})};
+  try{let db=0;
+    if(wz.norm){await step(t('Lautstärke messen','Measuring loudness'),async()=>{const buf=await decodeAudio(wz.snd);db=await loudnessDb(buf,wz.trim&&wz.trim[0],wz.trim&&wz.trim[1])})}
+    await step(t('Hochladen','Uploading')+' '+base+wzExt(),p=>upload('/sounds/'+base+wzExt(),wz.snd,p));
+    if(wz.isGif){const g=gifParse(new Uint8Array(await wz.img.arrayBuffer()));
+      for(const[dir,w,h]of GIF_SIZES){const blob=gifScale(g,w,h);await step(`GIF ${w}×${h}`,p=>upload(dir+base+'.gif',blob,p))}
+      const still=await autoCrop(wz.imgUrl);await step(t('Standbild','Still image'),p=>upload('/images/'+base+'.png',still,p))}
+    else{const png=wz.crop||await autoCrop(wz.imgUrl);await step(t('Hochladen','Uploading')+' '+base+'.png',p=>upload('/images/'+base+'.png',png,p))}
+    await api('/api/button/new',{id:base,label,db,trim:wz.trim||[]});
+    wz=null;closeSheet();tab='board';await load();render();toast(t('Button angelegt – auf dem Gerät verfügbar','Button created – available on the device'));
+    setTimeout(()=>{const e=document.querySelector(`.tile[data-id="${CSS.escape(base)}"]`);if(e)e.scrollIntoView({block:'center',behavior:'smooth'})},80)}
+  catch(e){prog.innerHTML=`<p style="color:#ff6b5e">⚠ ${esc(e.message)}</p>`;const b=document.querySelector('[data-wzgo]');if(b)b.disabled=false}}
+
+/* ============ files ============ */
+function usedBy(path){const n=path.split('/').pop(),base=n.replace(/\.[^.]+$/,'');
+  return D.buttons.filter(b=>b.sound===path||b.image===path||b.gif===path||(path.startsWith('/images/gif/')&&b.gif&&b.gif.split('/').pop()===n)||(path.startsWith('/images/')&&b.id===base))}
+function filesView(){const used=D.sdUsed,cap=D.sdTotal;
+  const unused=D.files.filter(f=>!f.path.startsWith('/themes/')&&!usedBy(f.path).length);
+  const list=D.files.filter(f=>ffilter==='all'||(ffilter==='unused'?unused.includes(f):ffilter==='snd'?f.path.startsWith('/sounds/'):ffilter==='img'?f.path.startsWith('/images/'):f.path.startsWith('/themes/')));
+  return`<div class="card"><div class="row" style="border:0;padding-bottom:0"><span><b>${t('Speicher','Storage')}</b><small>${D.files.length} ${t('Dateien','files')}</small></span><span>${kb(used)} ${t('von','of')} ${kb(cap)}</span></div><div class="stor"><i style="width:${Math.max(.5,used/cap*100)}%"></i></div></div>
+  <div class="drop" data-pick="any"><b>${t('Dateien hochladen','Upload files')}</b>${t('Mehrere Dateien wählen oder hierher ziehen · Sounds, PNG/JPG/GIF, Theme-JSON','Choose several files or drop them here · sounds, PNG/JPG/GIF, theme JSON')}</div><div id="upl"></div>
+  <div class="card" style="margin-top:12px"><div class="row" style="border:0"><span><b>${t('Aufräum-Hilfe','Clean-up')}</b><small>${t('Buttons mit fehlenden Dateien','Buttons with missing files')}: ${D.missing} · ${t('Unbenutzte Dateien','Unused files')}: ${unused.length}</small></span>
+    <span class="bar">${unused.length?`<button class="btn sm" data-ff="unused">${t('Anzeigen','Show')}</button>`:''}<button class="btn sm" data-rescan>${t('Neu einlesen','Rescan')}</button></span></div></div>
+  <div class="bar" style="margin:12px 0 4px">${seg('_ff',[['all',t('Alle','All')],['snd','Sounds'],['img',t('Bilder','Images')],['theme','Themes'],['unused',t('Unbenutzt','Unused')]],ffilter)}</div>
+  <table class="fl"><tbody>${list.map(f=>{const u=usedBy(f.path),un=unused.includes(f),isImg=f.path.startsWith('/images/'),n=f.path.split('/').pop(),dir=f.path.slice(0,-n.length);
+    return`<tr><td>${isImg?`<img src="${sdUrl(f.path)}" alt="" loading="lazy">`:`<span class="ic">${f.path.startsWith('/themes/')?'🎨':'♪'}</span>`}</td>
+    <td><span class="fn" data-fname="${esc(f.path)}">${esc(n)}</span><br><span class="mut" style="display:inline">${dir!=='/sounds/'&&dir!=='/images/'?esc(dir)+' · ':''}${kb(f.size)}${u.length?' · „'+esc(u[0].label)+'“':''}</span>${un?`<span class="tag warn">${t('unbenutzt','unused')}</span>`:''}</td>
+    <td class="act">${f.path.startsWith('/sounds/')?`<button class="btn sm" data-fplay="${esc(f.path)}">▶</button> `:''}<button class="btn sm" data-fren="${esc(f.path)}">✎</button> <button class="btn sm danger" data-fdel="${esc(f.path)}">🗑</button></td></tr>`}).join('')}</tbody></table>`}
+async function uploadFiles(fl){const box=$('upl');let gifs=0;
+  for(const f of[...fl]){const lower=f.name.toLowerCase();const kind=/\.(mp3|wav|m4a|aac|ogg|opus|flac)$/.test(lower)?'snd':/\.(png|jpe?g|gif)$/.test(lower)?'img':/\.json$/.test(lower)?'theme':null;
+    const d=document.createElement('div');d.className='up';box&&box.appendChild(d);
+    if(!kind){d.innerHTML=`${esc(f.name)} · <span style="color:#ff6b5e">${t('Dateityp nicht erlaubt','File type not allowed')}</span>`;continue}
+    const name=safeName(f.name),dir=kind==='snd'?'/sounds/':kind==='img'?'/images/':'/themes/';
+    d.innerHTML=`${esc(name)} · ${kb(f.size)}<div class="stor"><i></i></div>`;const bar=d.querySelector('i');
+    try{if(lower.endsWith('.gif')){const g=gifParse(new Uint8Array(await f.arrayBuffer()));for(const[gd,w,h]of GIF_SIZES)await upload(gd+name,gifScale(g,w,h),p=>bar.style.width=(p*100)+'%');gifs++;
+        if(!fileBy('/images/'+name.replace(/\.gif$/,'.png'))&&!fileBy('/images/'+name.replace(/\.gif$/,'.jpg')))await upload('/images/'+name.replace(/\.gif$/,'.png'),await autoCrop(URL.createObjectURL(f)))}
+      else await upload(dir+name,f,p=>bar.style.width=(p*100)+'%');
+      d.innerHTML=`✓ ${esc(name)}`}catch(e){d.innerHTML=`${esc(name)} · <span style="color:#ff6b5e">⚠ ${esc(e.message)}</span>`}}
+  await load();if(tab==='files')$('main').innerHTML=filesView();toast(t('Hochgeladen','Uploaded')+(D.newSounds.length?' · '+t('neue Sounds unter „Buttons“ hinzufügen','add new sounds under “Buttons”'):''))}
+
+/* ============ settings (same as on the device) ============ */
+function settings(){const s=D.settings,ACC=['#f5c400','#ff8a00','#ff3b30','#ff2bd6','#8b5cf6','#3fb6ff','#22d3a6','#7ddc1f'];
+  return`<p class="mut" style="margin-top:0">${t('Jede Änderung wirkt sofort auf dem Gerät.','Every change applies to the device immediately.')}</p><div class="two"><div>
+  <h3>${t('Allgemein','General')}</h3><div class="card">
+   <label class="f">${t('Helligkeit','Brightness')}: <b id="oB">${s.brightness} %</b></label><input type="range" min="5" max="100" value="${s.brightness}" data-set="brightness">
+   <label class="f">${t('Master-Lautstärke','Master volume')}: <b id="oV">${s.volume} %</b></label><input type="range" min="0" max="100" value="${s.volume}" data-set="volume">
+   <div class="row"><span>Design${s.pack!=='std'?`<small>${t('nur beim Theme „Standard“','only with theme “Standard”')}</small>`:''}</span>${seg('design',[['dark',t('Dunkel','Dark')],['light',t('Hell','Light')]],s.design)}</div>
+   <div class="row"><span>${t('Sprache','Language')}<small>${t('Gerät und diese Seite','Device and this page')}</small></span>${seg('lang',[['de','Deutsch'],['en','English']],s.lang)}</div>
+   <div class="row col"><span>${t('Bildschirmschoner','Screensaver')}<small>${t('dimmt nach Zeit ohne Berührung','dims after time without touch')}</small></span>${seg('screensaver',[[0,t('Aus','Off')],[5,'5 min'],[10,'10 min'],[30,'30 min']],s.screensaver)}</div>
+   <div class="row"><span>${t('Bildschirm drehen','Rotate screen')}<small>${t('um 180° – für kopfüber eingebaute Geräte','by 180° – for devices mounted upside down')}</small></span>${seg('rotate',[[0,'0°'],[180,'180°']],s.rotate)}</div></div>
+  <h3>Sound</h3><div class="card">
+   <div class="row col"><span>${t('Erneutes Drücken','Press again')}</span>${seg('retrigger',[['restart',t('Neustart','Restart')],['finish',t('Zu Ende','Finish')],['stop',t('Stopp','Stop')]],s.retrigger)}</div>
+   <div class="row"><span>${t('Ausblenden beim Stoppen','Fade out on stop')}</span>${sw('fade',s.fade)}</div></div>
+  <h3>${t('Bildformat','Images')}</h3><div class="card">
+   <div class="row col"><span>${t('Raster','Grid')}</span>${seg('grid',[['3x2','3×2'],['4x3','4×3'],['5x3','5×3'],['6x4','6×4']],s.grid)}</div>
+   <div class="row"><span>${t('Größe','Size')}</span>${seg('fit',[['cover',t('Füllen','Fill')],['contain',t('Einpassen','Fit')]],s.fit)}</div>
+   <div class="row"><span>${t('Beschriftung','Labels')}</span>${sw('labels',s.labels)}</div>
+   <div class="row"><span>${t('Rahmen um Bilder','Frame around images')}</span>${sw('frame',s.frame)}</div>
+   <p class="note">${t('„Alle Bilder verkleinern“ startet am Gerät (Einstellungen → Bildformat).','“Shrink all images” runs on the device (Settings → Images).')}</p></div></div><div>
+  <h3>Theme</h3><div class="card">
+   <div class="row col"><span>${t('Theme-Paket','Theme pack')}<small>${t('Eigene Themes: JSON-Datei unter „Dateien“ hochladen','Own themes: upload a JSON file under “Files”')}</small></span><div class="seg">${D.packs.map(p=>`<button data-pack="${esc(p.key)}" aria-pressed="${s.pack===p.key}">${esc(p.name)}</button>`).join('')}</div></div>
+   <div class="row col"><span>${t('Akzentfarbe','Accent colour')}</span><div class="sws">${ACC.map(c=>`<button class="swc" style="--c:${c}" data-acc="${c}" aria-pressed="${s.accent===c}"></button>`).join('')}<input type="color" value="${s.accent}" data-color style="width:34px;height:30px;border:0;background:none;padding:0"></div></div>
+   <div class="row"><span>${t('Farbe pro Seite','Colour per page')}</span>${sw('pagecolor',s.pagecolor)}</div>
+   <div class="row"><span>${t('Rand aus Bildfarbe','Border from image colour')}</span>${sw('imageborder',s.imageborder)}</div>
+   <div class="row col"><span>${t('Button-Form','Button shape')}</span>${seg('shape',[['square',t('Eckig','Square')],['round',t('Abgerundet','Rounded')],['circle',t('Rund','Round')],['arcade','Arcade']],s.shape)}</div></div>
+  <h3>${t('Animationen','Animations')}</h3><div class="card">
+   <div class="row"><span>${t('Animationen','Animations')}</span>${sw('anim',s.anim)}</div>
+   <div class="row col"><span>${t('Drück-Effekt','Press effect')}</span>${seg('press',[['glow',t('Leuchten','Glow')],['press',t('Eindrücken','Press in')],['bounce',t('Hüpfen','Bounce')],['wobble',t('Wackeln','Wobble')],['ripple',t('Welle','Ripple')],['confetti',t('Konfetti','Confetti')]],s.press)}</div>
+   <div class="row"><span>${t('Fortschritt','Progress')}</span>${seg('progress',[['bar',t('Balken','Bar')],['ring','Ring']],s.progress)}</div>
+   <div class="row"><span>${t('Equalizer-Balken','Equalizer bars')}</span>${sw('eq',s.eq)}</div>
+   <div class="row"><span>${t('Leerlauf-Gags','Idle gags')}</span>${sw('idle',s.idle)}</div>
+   <div class="row"><span>${t('GIFs abspielen','Play GIFs')}</span>${sw('gif',s.gif)}</div></div>
+  <h3>${t('WLAN-Upload','WiFi upload')}</h3><div class="card">
+   <div class="row"><span>${t('Hotspot automatisch aus','Hotspot auto off')}<small>${t('nach Zeit ohne Aktivität (diese Seite offen = aktiv)','after time without activity (this page open = active)')}</small></span>${seg('apoff',[[5,'5 min'],[10,'10 min'],[30,'30 min']],s.apoff)}</div></div>
+  </div></div>`}
+
+/* ============ system: info, statistics, backup ============ */
+function system(){const nS=D.files.filter(f=>f.path.startsWith('/sounds/')).length,nG=D.files.filter(f=>/^\/images\/[^/]+\.gif$/i.test(f.path)).length,nI=D.files.filter(f=>/^\/images\/[^/]+\.(png|jpe?g)$/i.test(f.path)).length;
+  const top=D.buttons.filter(b=>b.count).sort((a,b)=>b.count-a.count).slice(0,10),mx=Math.max(1,top[0]?top[0].count:1);
+  return`<div class="two"><div><h3>Info</h3><div class="card">
+   <div class="row"><span>Firmware</span><span>v${esc(D.fw)}</span></div>
+   <div class="row"><span>${t('SD-Karte','SD card')}</span><span>${D.sdMHz} MHz · ${kb(D.sdUsed)} ${t('von','of')} ${kb(D.sdTotal)}</span></div>
+   <div class="row"><span>${t('Dateien','Files')}</span><span>${nS} Sounds · ${nI} PNG/JPG · ${nG} GIF</span></div>
+   <div class="row"><span>Buttons / ${t('Seiten','pages')}</span><span>${D.buttons.length} / ${pagesN()} (${D.settings.grid.replace('x','×')})</span></div>
+   <div class="row"><span>${t('Fehlende oder defekte Dateien','Missing or broken files')}</span><span>${D.missing||t('keine','none')}</span></div>
+   <div class="row"><span>WLAN</span><span>${esc(D.ssid)} · ${D.clients} ${t('Gerät(e)','device(s)')}</span></div></div>
+  <h3>${t('Sicherung','Backup')}</h3><div class="card">
+   <div class="row"><span>${t('Komplett-Backup','Full backup')}<small>${t('Alle Sounds, Bilder, Themes und Einstellungen als ZIP','All sounds, images, themes and settings as ZIP')} (~${kb(D.files.reduce((a,f)=>a+f.size,0))})</small></span><button class="btn sm" data-bkzip>⬇ ZIP</button></div>
+   <div class="row"><span>${t('Backup wiederherstellen','Restore backup')}<small>${t('Lädt alle Dateien aus der ZIP hoch und übernimmt deren Einstellungen','Uploads all files from the ZIP and applies its settings')}</small></span><button class="btn sm" data-pick="zip">⬆ ZIP</button></div>
+   <div class="row"><span>${t('Nur Einstellungen','Settings only')}<small>config.json · ${t('Buttons, Reihenfolge, Seiten, Optionen','buttons, order, pages, options')}</small></span><span class="bar"><a class="btn sm" href="/sd/config.json" download="config.json">⬇</a><button class="btn sm" data-pick="json">⬆</button></span></div>
+   <div id="bkProg"></div></div></div>
+  <div><h3>${t('Statistik','Statistics')}</h3><div class="card">
+   <div class="row"><span>${t('Drücke gesamt','Total presses')}<small>${D.statsSince?t('seit ','since ')+esc(D.statsSince):''} ${t('auf dem Gerät','on the device')}</small></span><b style="font-size:28px">${D.statsTotal.toLocaleString(D.settings.lang)}</b></div>
+   ${top.length?top.map((b,n)=>`<div class="st"><span>${n+1}. ${esc(b.label)}</span><i style="width:${b.count/mx*100}%"></i><b>${b.count.toLocaleString(D.settings.lang)}</b></div>`).join(''):`<p class="mut">${t('Noch keine Drücke gezählt.','No presses counted yet.')}</p>`}
+   <div class="foot"><button class="btn sm" data-streset>${t('Zurücksetzen','Reset')}</button></div></div></div></div>`}
+
+/* ZIP (store) writer and reader (stored + deflate via DecompressionStream) */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function zipBuild(entries){const parts=[],cd=[];let off=0;const enc=new TextEncoder();
+  for(const e of entries){const nm=enc.encode(e.name),crc=crc32(e.data),h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint32(14,crc,true);h.setUint32(18,e.data.length,true);h.setUint32(22,e.data.length,true);h.setUint16(26,nm.length,true);
+    parts.push(h.buffer,nm,e.data);const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint32(16,crc,true);c.setUint32(20,e.data.length,true);c.setUint32(24,e.data.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+    cd.push(c.buffer,nm);off+=30+nm.length+e.data.length}
+  const cdLen=cd.reduce((a,b)=>a+(b.byteLength||b.length),0),z=new DataView(new ArrayBuffer(22));z.setUint32(0,0x06054b50,true);z.setUint16(8,entries.length,true);z.setUint16(10,entries.length,true);z.setUint32(12,cdLen,true);z.setUint32(16,off,true);
+  return new Blob([...parts,...cd,z.buffer],{type:'application/zip'})}
+async function zipRead(buf){const d=new DataView(buf),u=new Uint8Array(buf);let e=buf.byteLength-22;while(e>=0&&d.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('ZIP?');
+  const n=d.getUint16(e+10,true);let p=d.getUint32(e+16,true);const out=[];const dec=new TextDecoder();
+  for(let i=0;i<n;i++){const m=d.getUint16(p+10,true),cs=d.getUint32(p+20,true),nl=d.getUint16(p+28,true),xl=d.getUint16(p+30,true),cl=d.getUint16(p+32,true),lo=d.getUint32(p+42,true);const name=dec.decode(u.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
+    if(name.endsWith('/'))continue;const ds=lo+30+d.getUint16(lo+26,true)+d.getUint16(lo+28,true);const raw=u.slice(ds,ds+cs);let data;
+    if(m===0)data=raw;else if(m===8)data=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());else continue;out.push({name,data})}
+  return out}
+async function backupZip(){const box=$('bkProg'),files=[...D.files.map(f=>f.path),'/config.json','/stats.json'],ents=[];
+  for(let i=0;i<files.length;i++){box.innerHTML=`<div class="up">${t('Lade','Fetching')} ${i+1}/${files.length}<div class="stor"><i style="width:${(i/files.length*100)}%"></i></div></div>`;
+    const r=await fetch(sdUrl(files[i]));if(!r.ok)continue;ents.push({name:files[i].slice(1),data:new Uint8Array(await r.arrayBuffer())})}
+  const a=document.createElement('a');a.href=URL.createObjectURL(zipBuild(ents));a.download='soundboard-backup-'+new Date().toISOString().slice(0,10)+'.zip';a.click();box.innerHTML='';toast(t('Backup heruntergeladen','Backup downloaded'))}
+async function restoreZip(f){const box=$('bkProg');try{const ents=(await zipRead(await f.arrayBuffer())).filter(e=>/^(sounds\/|images\/|themes\/|config\.json$|stats\.json$)/.test(e.name));
+  ents.sort((a,b)=>(a.name==='config.json')-(b.name==='config.json'));
+  for(let i=0;i<ents.length;i++){box.innerHTML=`<div class="up">${t('Hochladen','Uploading')} ${i+1}/${ents.length} · ${esc(ents[i].name)}<div class="stor"><i style="width:${(i/ents.length*100)}%"></i></div></div>`;await upload('/'+ents[i].name,new Blob([ents[i].data]))}
+  box.innerHTML='';toast(t('Backup wiederhergestellt','Backup restored'));setTimeout(async()=>{await load();render()},4000)}catch(e){box.innerHTML=`<p style="color:#ff6b5e">⚠ ${esc(e.message)}</p>`}}
+
+/* ============ file picking ============ */
+let pickFor=null;
+function pick(kind){pickFor=kind;const fi=$('fileIn');fi.value='';fi.multiple=kind==='any';fi.accept={snd:'audio/*,.mp3,.wav,.m4a,.ogg,.flac',img:'image/png,image/jpeg,image/gif',any:'audio/*,image/*,.json',zip:'.zip',json:'.json,application/json',edimg:'image/png,image/jpeg'}[kind];fi.click()}
+$('fileIn').onchange=e=>handleFiles(e.target.files);
+function handleFiles(fl){if(!fl||!fl.length)return;const f=fl[0];
+  if(pickFor==='any')uploadFiles(fl);
+  if(pickFor==='snd'){wz.snd=f;wz.sndName=f.name;wz.trim=null;wizard()}
+  if(pickFor==='img'){wz.img=f;wz.isGif=/\.gif$/i.test(f.name);wz.imgUrl=URL.createObjectURL(f);wz.crop=null;wizard()}
+  if(pickFor==='edimg'){const keep=ed;cropper(URL.createObjectURL(f),async()=>{keep.newImg=await cropBlob();ed=keep;edRender()},()=>{ed=keep;edRender()})}
+  if(pickFor==='zip')confirmBox(t('Backup wiederherstellen?','Restore backup?'),t(`„${esc(f.name)}“ lädt alle Dateien hoch (gleichnamige werden ersetzt) und übernimmt die Einstellungen.`,`“${esc(f.name)}” uploads all files (same names are replaced) and applies the settings.`),t('Wiederherstellen','Restore'),()=>restoreZip(f));
+  if(pickFor==='json')f.text().then(async tx=>{try{JSON.parse(tx);await upload('/config.json',new Blob([tx]));toast(t('Einstellungen geladen','Settings loaded'));setTimeout(async()=>{await load();render()},3000)}catch(e){toast(t('Keine gültige config.json','Not a valid config.json'))}})}
+document.addEventListener('dragover',e=>{const d=e.target.closest('.drop');if(!d)return;e.preventDefault();d.classList.add('over')});
+document.addEventListener('dragleave',e=>{const d=e.target.closest('.drop');if(d)d.classList.remove('over')});
+document.addEventListener('drop',e=>{const d=e.target.closest('.drop');if(!d)return;e.preventDefault();d.classList.remove('over');pickFor=d.dataset.pick;handleFiles(e.dataTransfer.files)});
+
+/* ============ events ============ */
+document.addEventListener('click',async e=>{const b=e.target.closest('button,.drop,.tile[data-id]');if(!b)return;const d=b.dataset;
+  try{
+  if(d.tab){tab=d.tab;sorting=false;stopPlay();render();scrollTo(0,0);if(tab!=='settings')load().then(render).catch(()=>{});return}
+  if(b.classList.contains('drop')||d.pick){pick(d.pick);return}
+  if(d.close!==undefined){ed=null;wz=null;closeSheet();return}
+  if(d.sort!==undefined){sorting=!sorting;stopPlay();$('main').innerHTML=board();return}
+  if(d.new!==undefined){wz=null;wizard(1);return}
+  if(d.addnew!==undefined){busy(t('Hinzufügen …','Adding …'));for(const id of D.newSounds)await api('/api/button/new',{id});await load();render();busy(false);toast(t('Hinzugefügt','Added'));return}
+  if(d.dev){await api('/api/play?id='+encodeURIComponent(d.dev));toast('📡 '+t('spielt auf dem Gerät','playing on the device'));return}
+  if(d.edit){stopPlay();editor(d.edit);return}
+  if(b.classList.contains('tile')&&!sorting){document.querySelectorAll('.tile.sel').forEach(x=>x!==b&&x.classList.remove('sel'));b.classList.add('sel','hit');setTimeout(()=>b.classList.remove('hit'),160);
+    const playing=cur&&cur.id===d.id,m=D.settings.retrigger;if(playing&&m==='finish')return;if(playing&&m==='stop'){stopPlay();return}play(d.id);return}
+  if(d.edprev!==undefined){edCollect();const keep=btnById(ed.id);const tmp={...ed.b,sound:ed.b.soundFile?'/sounds/'+ed.b.soundFile:keep.sound,chain:ed.b.chain};const i=D.buttons.indexOf(keep);D.buttons[i]=tmp;play(tmp.id);D.buttons[i]=keep;return}
+  if(d.edsave!==undefined){edSave();return}
+  if(d.eddel!==undefined){const id=ed.id;confirmBox(t('Button entfernen?','Remove button?'),t('Der Button verschwindet vom Board. Sound- und Bilddatei bleiben auf der Karte (Dateien → Aufräum-Hilfe).','The button disappears from the board. Sound and image files stay on the card (Files → Clean-up).'),t('Entfernen','Remove'),async()=>{await api('/api/button/delete?id='+encodeURIComponent(id));ed=null;await load();render();toast(t('Entfernt','Removed'))});return}
+  if(d.chdel){ed.b.chain.splice(+d.chdel,1);chipsUI();return}
+  if(d.edtrimoff!==undefined){edCollect();ed.b.trim=null;edRender();return}
+  if(d.edtrim!==undefined){edCollect();const keep=ed,src=keep.b.soundFile?sdUrl('/sounds/'+keep.b.soundFile):sdUrl(btnById(keep.id).sound);
+    trimmer(src,keep.b.trim,r=>{keep.b.trim=r;ed=keep;edRender()},()=>{ed=keep;edRender()});return}
+  if(d.edcrop!==undefined){edCollect();const keep=ed,src=keep.newImg?URL.createObjectURL(keep.newImg):sdUrl(btnById(keep.id).image);
+    cropper(src,async()=>{keep.newImg=await cropBlob();ed=keep;edRender()},()=>{ed=keep;edRender()});return}
+  if(d.edimgnew!==undefined){edCollect();pick('edimg');return}
+  if(d.cropok!==undefined){const fn=cr.done;cr=null;await fn();return}
+  if(d.trimok!==undefined){const r=[+tr.s.toFixed(2),+tr.e.toFixed(2)],full=tr.s<0.01&&tr.e>tr.buf.duration-0.01,fn=tr.done;stopWave();tr=null;fn(full?null:r);return}
+  if(d.back!==undefined){const fn=(cr&&cr.back)||(tr&&tr.back);stopWave();cr=null;tr=null;fn&&fn();return}
+  if(d.wplay!==undefined){wplay();return}
+  if(d.wz){if(wz.step===3&&$('wzName'))wz.name=$('wzName').value;wizard(+d.wz);return}
+  if(d.wztrim!==undefined){trimmer(wz.snd,wz.trim,r=>{wz.trim=r;wizard()},()=>wizard());return}
+  if(d.wzcrop!==undefined){cropper(wz.imgUrl,async()=>{wz.crop=await cropBlob();wizard()},()=>wizard());return}
+  if(d.wzgo!==undefined){b.disabled=true;wzCreate();return}
+  if(d.seg==='_ff'){ffilter=d.val;$('main').innerHTML=filesView();return}
+  if(d.ff){ffilter=d.ff;$('main').innerHTML=filesView();return}
+  if(d.seg){const v=['screensaver','apoff','rotate'].includes(d.seg)?+d.val:d.val;setSetting(d.seg,v);return}
+  if(d.sw){if(d.sw==='_norm'){wz.norm=!wz.norm;b.setAttribute('aria-checked',wz.norm);return}setSetting(d.sw,!D.settings[d.sw]);return}
+  if(d.acc){setSetting('accent',d.acc);return}
+  if(d.pack){busy(t('Theme wird angewendet …','Applying theme …'));await api('/api/settings',{pack:d.pack});await load();render();busy(false);return}
+  if(d.fplay){stopPlay();const a=new Audio(sdUrl(d.fplay));a.volume=D.settings.volume/100;a.play().catch(()=>{});cur={id:null,a};return}
+  if(d.fdel){const p=d.fdel,u=usedBy(p);confirmBox(t('Datei löschen?','Delete file?'),`<b>${esc(p)}</b><br>`+(u.length?t(`Wird von Button „${esc(u[0].label)}“ verwendet – der Button zeigt danach „Datei fehlt“.`,`Used by button “${esc(u[0].label)}” – it will show “file missing”.`):t('Wird von keinem Button verwendet.','Not used by any button.'))+' '+t('Das lässt sich nicht rückgängig machen.','This cannot be undone.'),t('Löschen','Delete'),async()=>{await api('/api/delete?path='+encodeURIComponent(p));await load();render();toast(t('Gelöscht','Deleted'))});return}
+  if(d.fren){const p=d.fren,sp=document.querySelector(`[data-fname="${CSS.escape(p)}"]`),n=p.split('/').pop(),ext=n.slice(n.lastIndexOf('.')),dir=p.slice(0,-n.length);
+    sp.outerHTML=`<input type="text" id="renIn" value="${esc(n.slice(0,-ext.length))}" style="max-width:260px"> ${esc(ext)}`;const ri=$('renIn');ri.focus();ri.select();let done=false;
+    const fin=async()=>{if(done)return;done=true;const nn=safeName((ri.value.trim()||n.slice(0,-ext.length))+ext);if(nn!==n){try{await api(`/api/rename?from=${encodeURIComponent(p)}&to=${encodeURIComponent(dir+nn)}`);toast(t('Umbenannt – Buttons angepasst','Renamed – buttons updated'))}catch(err){toast('⚠ '+err.message)}}await load();$('main').innerHTML=filesView()};
+    ri.onkeydown=ev=>{if(ev.key==='Enter')fin();if(ev.key==='Escape'){done=true;$('main').innerHTML=filesView()}};ri.onblur=fin;return}
+  if(d.rescan!==undefined){await api('/api/rescan');setTimeout(async()=>{await load();render();toast(t('Neu eingelesen','Rescanned'))},2500);return}
+  if(d.bkzip!==undefined){b.disabled=true;await backupZip();b.disabled=false;return}
+  if(d.streset!==undefined){confirmBox(t('Statistik zurücksetzen?','Reset statistics?'),t('Alle Zähler auf 0.','All counters to 0.'),t('Zurücksetzen','Reset'),async()=>{await api('/api/stats/reset');await load();render()});return}
+  }catch(err){busy(false);toast('⚠ '+err.message)}
+});
+let rangeT=null;
+document.addEventListener('input',e=>{const el=e.target;
+  if(el.dataset.r){const v=+el.value;ed.b[el.dataset.r]=v;if(el.dataset.r==='db')$('oDb').textContent=fmtDb(v);else $('oRate').textContent=v+' %'}
+  if(el.dataset.set){const k=el.dataset.set,v=+el.value;D.settings[k]=v;$(k==='brightness'?'oB':'oV').textContent=v+' %';clearTimeout(rangeT);rangeT=setTimeout(()=>api('/api/settings',{[k]:v}).catch(()=>{}),150)}
+  if(el.dataset.color!==undefined){clearTimeout(rangeT);rangeT=setTimeout(()=>setSetting('accent',el.value),300)}
+  if(el.id==='wzName'){wz.name=el.value;wzFiles()}});
+document.addEventListener('change',async e=>{const el=e.target;
+  if(el.id==='chAdd'&&el.value){ed.b.chain.push(el.value);chipsUI()}
+  if(el.dataset.pname!==undefined){const p=+el.dataset.pname;while(D.pages.length<=p)D.pages.push('');D.pages[p]=el.value.trim();try{await api('/api/pages',D.pages);toast(t('Seitenname gespeichert','Page name saved'))}catch(err){toast('⚠ '+err.message)}}});
+
+/* start: the device has no clock - tell it today's date for "statistics since" */
+(async()=>{try{await load();render();fetch('/api/stats/date?d='+new Date().toISOString().slice(0,10),{method:'POST'}).catch(()=>{})}catch(e){$('main').innerHTML=`<p>⚠ ${t('Gerät nicht erreichbar','Device not reachable')}: ${esc(e.message)}</p>`;setConn(false)}})();
+</script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+# Patches must keep LF line endings (git apply on Windows clones)
+*.patch -text
