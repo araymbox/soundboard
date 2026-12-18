@@ -537,3 +537,4 @@ Play on the device from the browser is adopted again (was "phone remote" in ADR-
 - Waking touch on a sound button (board, play mode) plays the sound and wakes the screen in one go. Any other waking touch (gear, edit/sort mode, settings, dialogs) only wakes, so nothing is changed by accident.
 
 **Consequences:** Firmware v0.3.2. Whether 1 % is still visible enough (or flickers on the SY7200 boost) is a hand check on the device.
+2026-12-18: user confirmed on the device — level fits, no flicker.
