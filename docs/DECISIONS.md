@@ -159,7 +159,7 @@ Append-only. Never delete or rewrite; supersede instead.
 
 ## ADR-014: Additional firmware features
 
-- **Status:** Accepted, amended by ADR-026
+- **Status:** Accepted, amended by ADR-026, ADR-040
 - **Date:** 2026-12-10
 
 **Context:** Feature ideas collected after the settings mockup; user selected a subset.
@@ -284,7 +284,7 @@ Rejected: background image, seasonal themes, level-driven pulsing, screen FX per
 
 ## ADR-024: Remaining UI decisions before the board arrives
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by ADR-040
 - **Date:** 2026-12-10
 
 **Context:** Open questions from the idea list and earlier ADRs (ADR-014, ADR-021, ADR-005) answered by the user.
@@ -524,3 +524,16 @@ Play on the device from the browser is adopted again (was "phone remote" in ADR-
 2026-12-17: the Freenove copies differ from the Arduino-index releases (ESP32-audioI2S is a newer dev state "3.1.0d"; LVGL has a FatFS compile fix, no `demos/`). Those differences are part of the patches, so a fresh setup gives the tested sources (verified: `src/` identical to the old copies).
 
 **Consequences:** A fresh clone needs one setup run (download) before building. Every local library change must be re-exported to `firmware/patches/` (see `.claude/rules/lvgl-patches.md`). The mockups show no images without a local `SD/` folder.
+
+## ADR-040: Screensaver dims to ~1 %, sound buttons play on the waking touch
+
+- **Status:** Accepted
+- **Date:** 2026-12-18
+
+**Context:** User feedback on the device: the screensaver (10 % backlight, ADR-024) was too bright, and the first touch only woke the screen (ADR-014), so a sound button had to be pressed twice.
+
+**Decision:**
+- Screensaver backlight: PWM 2/255 (~1 %) instead of 10 %.
+- Waking touch on a sound button (board, play mode) plays the sound and wakes the screen in one go. Any other waking touch (gear, edit/sort mode, settings, dialogs) only wakes, so nothing is changed by accident.
+
+**Consequences:** Firmware v0.3.2. Whether 1 % is still visible enough (or flickers on the SY7200 boost) is a hand check on the device.

@@ -20,6 +20,8 @@ bool touchPoint(int &x, int &y);  // last reported point; true while pressed (dr
 void poke();                      // count as user activity (screensaver)
 void saverTick(uint8_t minutes, bool busy);  // dim after <minutes> idle (0 = off); busy = sound playing
 bool sleeping();
+// waking touch: if fn(x, y) returns true the touch also acts (sound button), otherwise it only wakes (ADR-040)
+void setWakePassThrough(bool (*fn)(int x, int y));
 void idleNow();                   // test hook: pretend the last touch was long ago
 void dumpScreen(int x, int y, int w, int h, bool raw = false);  // raw: physical panel orientation  // RGB565 framebuffer region as hex over serial (tools/dump_to_png.py)
 

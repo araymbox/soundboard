@@ -1,7 +1,7 @@
 // Board constants for Freenove FNK0115Q (ESP32-S3 N16R8, 5" 800x480 RGB). Pins: CLAUDE.md / vendor schematic.
 #pragma once
 
-#define FW_VERSION "0.3.1"   // "firmware vX.Y.Z" (independent of the config schema)
+#define FW_VERSION "0.3.2"   // "firmware vX.Y.Z" (independent of the config schema)
 #define CONFIG_SCHEMA 1      // "config schema N" in /config.json (ADR-031)
 
 #define PIN_BL 2

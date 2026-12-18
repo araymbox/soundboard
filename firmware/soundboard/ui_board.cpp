@@ -774,7 +774,19 @@ static void buildCache(bool keepScreen) {
   lv_obj_delete(ls);
 }
 
+// waking touch on a sound button of the board in play mode: let it play (ADR-040)
+static bool wakeOnTile(int x, int y) {
+  if (lv_screen_active() != scr || curMode != Mode::Play) return false;
+  for (auto &t : tiles) {
+    lv_area_t a;
+    lv_obj_get_coords(t.obj, &a);
+    if (x >= a.x1 && x <= a.x2 && y >= a.y1 && y <= a.y2) return true;
+  }
+  return false;
+}
+
 void begin() {
+  hw::setWakePassThrough(wakeOnTile);
   computeLayout();
   scr = lv_obj_create(nullptr);
   lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);

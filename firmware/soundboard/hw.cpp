@@ -75,6 +75,8 @@ static int injN = 0, injPos = 0;
 static Pt last = {0, 0, false};           // last reported point (real or injected), for drag tracking
 static uint32_t lastTouchMs = 0;
 static bool asleep = false, swallow = false;
+static bool (*wakePass)(int, int) = nullptr;
+static const uint8_t SAVER_PWM = 2;  // of 255 (~1 %): barely visible in a dark room (ADR-040)
 static uint8_t brightPct = 80;
 
 static void inj(int x, int y, bool down, int n = 1) {
@@ -109,6 +111,7 @@ bool touchPoint(int &x, int &y) { x = last.x; y = last.y; return last.down; }
 void poke() { lastTouchMs = millis(); }
 void idleNow() { lastTouchMs = millis() - 3600000UL; }
 bool sleeping() { return asleep; }
+void setWakePassThrough(bool (*fn)(int, int)) { wakePass = fn; }
 
 static void wake() {
   asleep = false;
@@ -120,7 +123,7 @@ void saverTick(uint8_t minutes, bool busy) {
   if (busy) lastTouchMs = millis();
   if (asleep || !minutes || millis() - lastTouchMs < minutes * 60000UL) return;
   asleep = true;
-  ledcWrite(PIN_BL, (uint32_t)min<uint8_t>(brightPct, 10) * 255 / 100);  // board stays visible, dimmed (ADR-024)
+  ledcWrite(PIN_BL, min<uint32_t>(SAVER_PWM, (uint32_t)brightPct * 255 / 100));  // board stays faintly visible (ADR-024/040)
   Serial.println("[saver] dimmed");
 }
 
@@ -138,7 +141,10 @@ static void touchCb(lv_indev_t *, lv_indev_data_t *data) {
   last = p;
   if (p.down) {
     lastTouchMs = millis();
-    if (asleep) { wake(); swallow = true; }  // the first touch only wakes (ADR-014)
+    if (asleep) {  // a sound button plays right away, anything else (gear, settings) only wakes (ADR-040)
+      wake();
+      swallow = !(wakePass && wakePass(p.x, p.y));
+    }
   } else {
     swallow = false;
   }
